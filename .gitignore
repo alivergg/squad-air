@@ -6,3 +6,10 @@
 .env
 assets/sounds/*.wav
 assets/models/*.onnx
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/jniLibs/arm64-v8a/*.so
+android/*.keystore
+android/app/*.keystore
