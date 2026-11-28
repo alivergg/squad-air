@@ -14,10 +14,10 @@ fun resolveVersionName(): String {
 fun resolveVersionCode(versionName: String): Int {
     val parts = versionName.split('.').mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
     return when {
-        parts.size >= 3 -> parts[0] * 10000 + parts[1] * 100 + parts[2]
-        parts.size == 2 -> parts[0] * 10000 + parts[1] * 100
-        parts.size == 1 -> parts[0] * 10000
-        else -> 10000
+        parts.size >= 3 -> parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
+        parts.size == 2 -> parts[0] * 1_000_000 + parts[1] * 1_000
+        parts.size == 1 -> parts[0] * 1_000_000
+        else -> 1_000_000
     }.coerceAtLeast(1)
 }
 
@@ -47,6 +47,8 @@ android {
             val envAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim()
             val envKeyPass = System.getenv("ANDROID_KEY_PASSWORD")?.trim()
 
+            val requireReleaseSigning = System.getenv("SQUADAIR_REQUIRE_RELEASE_SIGNING")?.trim() == "1"
+
             if (!envPath.isNullOrEmpty() &&
                 !envStorePass.isNullOrEmpty() &&
                 !envAlias.isNullOrEmpty() &&
@@ -57,7 +59,17 @@ android {
                 storePassword = envStorePass
                 keyAlias = envAlias
                 keyPassword = envKeyPass
+            } else if (requireReleaseSigning) {
+                throw GradleException(
+                    "Release signing credentials are required (ANDROID_KEYSTORE_PATH, " +
+                        "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). " +
+                        "Refusing to sign a release APK with an ephemeral fallback keystore."
+                )
             } else {
+                logger.warn(
+                    "WARNING: Using ephemeral fallback-release.keystore. " +
+                        "APKs signed with it will NOT upgrade cleanly over official releases."
+                )
                 val fallbackDir = layout.buildDirectory.dir("keystore").get().asFile
                 fallbackDir.mkdirs()
                 val fallbackStore = File(fallbackDir, "fallback-release.keystore")
@@ -267,6 +279,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.media:media:1.7.0")
     implementation("net.java.dev.jna:jna:5.14.0@aar")
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

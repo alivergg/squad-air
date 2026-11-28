@@ -120,6 +120,8 @@ EOF
 chmod 755 "$MAC_SCRIPTS/postinstall"
 
 rm -f "$MAC_PKG"
+SIGN_ID="${APPLE_CODESIGN_IDENTITY:--}"
+/usr/bin/codesign --force --deep --sign "$SIGN_ID" --identifier com.squadair.client "$APP_BUNDLE"
 "$PKGBUILD_BIN" \
     --root "$MAC_ROOT" \
     --component-plist "$STAGING_DIR/component.plist" \

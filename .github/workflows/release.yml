@@ -276,17 +276,22 @@ jobs:
       - name: Build signed SquadAir-android-arm64.apk
         env:
           SQUADAIR_VERSION: ${{ needs.prepare-version.outputs.version_num }}
+          SQUADAIR_REQUIRE_RELEASE_SIGNING: "1"
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [[ -n "${ANDROID_KEYSTORE_BASE64}" ]]; then
-            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > /tmp/release.keystore
-            export ANDROID_KEYSTORE_PATH="/tmp/release.keystore"
+          if [[ -z "${ANDROID_KEYSTORE_BASE64}" || -z "${ANDROID_KEYSTORE_PASSWORD}" || -z "${ANDROID_KEY_ALIAS}" || -z "${ANDROID_KEY_PASSWORD}" ]]; then
+            echo "Error: ANDROID_KEYSTORE_* secrets are not configured. Refusing to ship an APK with an ephemeral fallback signature." >&2
+            exit 1
           fi
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > /tmp/release.keystore
+          export ANDROID_KEYSTORE_PATH="/tmp/release.keystore"
           chmod +x scripts/build_android_apk.sh
           ./scripts/build_android_apk.sh
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          "${SDK_ROOT}/build-tools/34.0.0/apksigner" verify --print-certs dist/SquadAir-android-arm64.apk || true
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
