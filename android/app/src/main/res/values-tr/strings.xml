@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SquadAir</string>
+
+    <!-- Common -->
+    <string name="common_cancel">İptal</string>
+    <string name="common_close">Kapat</string>
+    <string name="common_save">Kaydet</string>
+    <string name="common_ok">Tamam</string>
+    <string name="common_dismiss">Kapat</string>
+    <string name="common_later">Sonra</string>
+    <string name="common_done">Bitti</string>
+    <string name="common_retry">Tekrar Dene</string>
+    <string name="common_reset">Sıfırla</string>
+    <string name="common_share">Paylaş</string>
+    <string name="common_settings">Ayarlar</string>
+    <string name="common_online">Çevrimiçi</string>
+    <string name="common_offline">Çevrimdışı</string>
+    <string name="common_copied">Kopyalandı!</string>
+    <string name="common_copy_code">Kodu Kopyala</string>
+    <string name="common_copy_id">ID Kopyala</string>
+    <string name="common_qr">QR</string>
+    <string name="common_show_qr">QR Göster</string>
+    <string name="common_share_friend_link">SquadAir Arkadaş Bağlantısını Paylaş</string>
+
+    <!-- Navigation & Lobby -->
+    <string name="nav_rooms">Odalar</string>
+    <string name="nav_friends">Arkadaşlar</string>
+    <string name="nav_lan">LAN</string>
+    <string name="lobby_create_room">Yeni Oda Oluştur</string>
+    <string name="lobby_short_code_title">6 Haneli Oda Kodu (SPAKE2)</string>
+    <string name="lobby_short_code_placeholder" translatable="false">000 000</string>
+    <string name="lobby_join_by_code">Kodla Katıl</string>
+    <string name="lobby_invite_link_title">Davet Bağlantısı (squad://...)</string>
+    <string name="lobby_invite_link_placeholder" translatable="false">squad://&lt;room&gt;#&lt;secret&gt;</string>
+    <string name="lobby_paste_and_join">Yapıştır ve Katıl</string>
+    <string name="lobby_join">Katıl</string>
+    <string name="lobby_saved_channels">Kayıtlı Kanallar</string>
+    <string name="lobby_save_link_btn">+ Bağlantı Kaydet</string>
+    <string name="lobby_no_saved_channels">Henüz kayıtlı kanal yok. Tek dokunuşla girmek için bir davet bağlantısı kaydedin.</string>
+    <string name="lobby_delete_channel">Kanalı sil</string>
+    <string name="lobby_save_channel_title">Kanalı Kaydet</string>
+    <string name="lobby_channel_name_label">Kanal Adı</string>
+    <string name="lobby_invite_uri_label">Davet URI (squad://...)</string>
+
+    <!-- Friends & QR -->
+    <string name="friends_my_code_title">Arkadaş Kodum (X25519)</string>
+    <string name="friends_add_title">Arkadaş Ekle</string>
+    <string name="friends_add_placeholder" translatable="false">sqf_...</string>
+    <string name="friends_add_btn">Ekle</string>
+    <string name="friends_empty">Henüz arkadaş eklenmedi. Doğrudan aramak için sqf_ kodlarını paylaşın.</string>
+    <string name="friends_call">Ara</string>
+    <string name="friends_remove">Arkadaşı çıkar</string>
+    <string name="friends_in_room">Odada</string>
+    <string name="qr_title">Arkadaş QR Kodum</string>
+    <string name="qr_subtitle">Beni SquadAir\'da eklemek için telefon kamerasıyla taratın</string>
+    <string name="qr_failed">QR oluşturulamadı</string>
+    <string name="add_friend_id_label">Arkadaş ID</string>
+    <string name="add_friend_nick_label">Görünen Ad (isteğe bağlı)</string>
+
+    <!-- LAN -->
+    <string name="lan_host_title">Yerel Wi-Fi Odası Kur</string>
+    <string name="lan_room_name_label">Oda Adı (isteğe bağlı)</string>
+    <string name="lan_room_name_placeholder">%1$s LAN Odası</string>
+    <string name="lan_password_label">Şifre (isteğe bağlı)</string>
+    <string name="lan_password_short">Şifre</string>
+    <string name="lan_create_room">LAN Odası Oluştur</string>
+    <string name="lan_local_rooms_title">Yerel Wi-Fi Odaları (UDP 3479)</string>
+    <string name="lan_scanning">Yerel ağda SquadAir LAN odaları taranıyor...</string>
+    <string name="lan_room_meta">Kurucu: %1$s • %2$d/%3$d eş</string>
+    <string name="lan_password_protected">Şifre korumalı</string>
+    <string name="lan_password_modal_title">LAN Şifresini Girin</string>
+    <string name="lan_password_modal_body">\"%1$s\" odası SPAKE2-LAN ile korunuyor.</string>
+
+    <!-- Room -->
+    <string name="room_waiting_friends">Arkadaşların katılması bekleniyor. Yukarıdaki 6 haneli kodu veya davet bağlantısını paylaşın.</string>
+    <string name="room_short_code_title">6 Haneli Oda Kodu (SPAKE2)</string>
+    <string name="room_short_code_expires">%1$d sn içinde dolacak</string>
+    <string name="room_voice_connected">Ses Bağlandı</string>
+    <string name="room_members_meta">Odada %1$d kişi • E2EE</string>
+    <string name="room_short_code_btn">6 Haneli Kod</string>
+    <string name="room_copy_invite_desc">Davet Bağlantısını Kopyala</string>
+    <string name="room_audio_route_desc">Ses Çıkışı</string>
+    <string name="room_you_suffix">%1$s (Sen)</string>
+    <string name="room_live_badge">LIVE</string>
+    <string name="room_watch_stream">Yayını İzle</string>
+    <string name="room_stop_stream">Durdur</string>
+    <string name="room_toggle_mic_desc">Mikrofonu aç/kapat</string>
+    <string name="room_mute">Sustur</string>
+    <string name="room_unmute">Sesi Aç</string>
+    <string name="room_deafen_desc">Sağırlaştır</string>
+    <string name="room_chat_desc">Sohbet</string>
+    <string name="room_invite_friend_desc">Arkadaş Davet Et</string>
+    <string name="room_leave_desc">Odadan ayrıl</string>
+    <string name="room_invite_dialog_title">Odaya Arkadaş Davet Et</string>
+    <string name="room_invite_dialog_hint">Şifreli X25519 davetleri göndermek için Lobi\'deki Arkadaşlar sekmesinden arkadaş ekleyin.</string>
+    <string name="room_invite_btn">Davet Et</string>
+    <string name="room_invited_btn">Gönderildi</string>
+    <string name="room_status_muted">Susturuldu</string>
+    <string name="room_status_speaking">Konuşuyor</string>
+    <string name="room_status_listening">Dinliyor</string>
+
+    <!-- Chat & Stream -->
+    <string name="chat_title">Oda Sohbeti ve Mini-Swarm Dosyaları</string>
+    <string name="chat_open_file_title">%1$s dosyasını aç</string>
+    <string name="chat_send_image_desc">Görsel gönder</string>
+    <string name="chat_send_file_desc">Dosya gönder</string>
+    <string name="chat_input_placeholder">Odaya mesaj yaz...</string>
+    <string name="chat_send_desc">Gönder</string>
+    <string name="chat_download">İndir</string>
+    <string name="chat_open_share">Aç / Paylaş</string>
+    <string name="chat_downloading_chunks">Parçalar indiriliyor: %1$d/%2$d...</string>
+    <string name="stream_fullscreen_desc">Tam ekranı aç/kapat</string>
+    <string name="stream_close_desc">Yayını kapat</string>
+    <string name="stream_relay_notice">Ses ve sohbet CGNAT Sunucu Relay üzerinden aktif. 1080p60 yayın için doğrudan P2P veya Mesh Relay eşi gerekir.</string>
+    <string name="stream_volume_desc">Yayın sesi</string>
+
+    <!-- Settings & Updater -->
+    <string name="settings_title">Ses ve Profil Ayarları</string>
+    <string name="settings_change_avatar">Avatarı Değiştir</string>
+    <string name="settings_nickname_label">Takma Ad</string>
+    <string name="settings_my_friend_id">X25519 Arkadaş ID\'m</string>
+    <string name="settings_share_friend_desc">Arkadaş Bağlantısını Paylaş</string>
+    <string name="settings_language_label">Uygulama Dili</string>
+    <string name="settings_language_system">Sistem Varsayılanı (%1$s)</string>
+    <string name="settings_server_label">Buluşma Sunucusu</string>
+    <string name="settings_aec_title">Yankı Engelleme (AEC3)</string>
+    <string name="settings_aec_sub">Hoparlörlü görüşmelerde ses yankısını azaltır</string>
+    <string name="settings_aec_auto">Hoparlör için otomatik açılır (değiştirince önceki ayara döner)</string>
+    <string name="settings_ns_title">RNNoise Gürültü Engelleme</string>
+    <string name="settings_ns_sub">Saf Rust ile gerçek zamanlı arka plan gürültü azaltma</string>
+    <string name="settings_input_gain">Mikrofon Kazancı: %1$d%%</string>
+    <string name="settings_vad_threshold">VAD Eşik Değeri: %1$d dB</string>
+    <string name="settings_battery_title">Arka Plan ve Pil Koruması</string>
+    <string name="settings_battery_unrestricted">Kısıtlama Yok</string>
+    <string name="settings_battery_restricted">Kısıtlı (arka planda uyuyabilir)</string>
+    <string name="settings_configure">Yapılandır</string>
+    <string name="settings_updates_title">Uygulama Güncellemeleri</string>
+    <string name="settings_version_label">Sürüm %1$s</string>
+    <string name="settings_check_updates">Güncellemeleri Denetle</string>
+    <string name="settings_checking_updates">GitHub sürümleri kontrol ediliyor...</string>
+    <string name="settings_up_to_date">Güncel (%1$s)</string>
+    <string name="settings_update_available">%1$s güncellemesi mevcut</string>
+    <string name="settings_download_install">İndir ve Yükle</string>
+    <string name="settings_downloading_pct">İndiriliyor %1$s (%2$s)</string>
+    <string name="settings_uninstall_hint">Eski bir sürüm paket çakışması hatası verirse eski uygulamayı bir kez kaldırıp bu sürümü yükleyin.</string>
+    <string name="settings_install_update">Güncellemeyi Yükle</string>
+    <string name="settings_grant_install">%1$s sürümünü uygulamak için SquadAir\'a yükleme izni verin</string>
+    <string name="settings_allow_install">İzin Ver ve Yükle</string>
+    <string name="settings_save_close">Kaydet ve Kapat</string>
+    <string name="update_banner_available">SquadAir %1$s mevcut</string>
+    <string name="update_banner_download">İndir</string>
+    <string name="update_banner_ready">%1$s yüklemeye hazır</string>
+    <string name="update_banner_failed">%1$s güncellemesi başarısız: %2$s</string>
+
+    <!-- Battery Dialog -->
+    <string name="battery_dialog_title">Arka Plan ve Arama Kararlılığı</string>
+    <string name="battery_status_unrestricted">Durum: Kısıtlama Yok</string>
+    <string name="battery_status_restricted">Durum: Pil Kısıtlı</string>
+    <string name="battery_dialog_body">SquadAir arka plandayken doğrudan şifreli P2P bağlantısını korur; böylece arkadaşlarınız sizi çevrimiçi görür ve gelen aramalar sorunsuz çalar.</string>
+    <string name="battery_review_btn">Pil İstisnasını İncele</string>
+    <string name="battery_disable_btn">Pil Optimizasyonunu Kapat</string>
+    <string name="battery_open_system">Sistem Pil Ayarlarını Aç</string>
+    <string name="battery_open_oem">%1$s Arka Plan Ayarlarını Aç</string>
+
+    <!-- Calls & Foreground Service -->
+    <string name="call_verified_friend">Doğrulanmış Arkadaş</string>
+    <string name="call_x25519">X25519 Araması</string>
+    <string name="call_party_suffix"> • Parti Daveti</string>
+    <string name="call_body_party">Seni aktif SquadAir sesli odasına davet ediyor.</string>
+    <string name="call_body_direct">Gelen şifreli SquadAir sesli araması.</string>
+    <string name="call_accept_join">Kabul Et ve Katıl</string>
+    <string name="call_accept">Kabul Et</string>
+    <string name="call_decline">Reddet</string>
+    <string name="notif_call_invite_sub">Gelen sesli oda daveti</string>
+    <string name="notif_call_direct_sub">Gelen şifreli sesli arama</string>
+    <plurals name="notif_peers_count">
+        <item quantity="one">%1$d eş</item>
+        <item quantity="other">%1$d eş</item>
+    </plurals>
+    <string name="fgs_connected_title">SquadAir • Bağlı (%1$s)</string>
+    <string name="fgs_deafened">Sağırlaştırıldı</string>
+    <string name="fgs_mic_muted">Mikrofon Kapalı</string>
+    <string name="fgs_mic_live">Mikrofon Açık</string>
+    <string name="fgs_mute_mic">Mikrofonu Kapat</string>
+    <string name="fgs_unmute_mic">Mikrofonu Aç</string>
+    <string name="fgs_disconnect">Bağlantıyı Kes</string>
+    <string name="fgs_channel_name">Aktif Sesli Oda</string>
+    <string name="fgs_channel_desc">Uygulama arka plandayken şifreli P2P ses bağlantısını aktif tutar</string>
+</resources>

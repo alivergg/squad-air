@@ -53,11 +53,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import app.squadair.mobile.R
 import app.squadair.mobile.core.SquadSessionRepository
 import app.squadair.mobile.core.SquadUiState
 import app.squadair.mobile.ui.theme.SquadAirDangerRed
@@ -137,7 +146,7 @@ fun ChatSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(
-                text = "Room Chat & Mini-Swarm Files",
+                text = stringResource(R.string.chat_title),
                 color = SquadAirTextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -156,6 +165,33 @@ fun ChatSheet(
                 ) { item ->
                     ChatMessageCard(
                         item = item,
+                        onOpenLink = { url ->
+                            when {
+                                url.startsWith("https://squadair.app/add-friend#", ignoreCase = true) ||
+                                    url.startsWith("http://squadair.app/add-friend#", ignoreCase = true) -> {
+                                    val code = url.substringAfter('#').replace("%23", "#")
+                                    if (code.isNotBlank()) repository.addFriendByCode(code)
+                                }
+                                url.startsWith("squad://add-friend/", ignoreCase = true) -> {
+                                    val code = url.substringAfter("add-friend/").replace("%23", "#")
+                                    if (code.isNotBlank()) repository.addFriendByCode(code)
+                                }
+                                url.startsWith("squad://friend/", ignoreCase = true) -> {
+                                    val code = url.substringAfter("friend/").replace("%23", "#")
+                                    if (code.isNotBlank()) repository.addFriendByCode(code)
+                                }
+                                url.startsWith("squad://", ignoreCase = true) -> {
+                                    repository.joinRoomByInvite(url)
+                                }
+                                url.startsWith("https://", ignoreCase = true) ||
+                                    url.startsWith("http://", ignoreCase = true) -> {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }
+                        },
                         onDownload = { blobId -> repository.downloadBlob(blobId) },
                         onOpenFile = { path ->
                             val file = File(path)
@@ -169,7 +205,12 @@ fun ChatSheet(
                                     setDataAndType(contentUri, "*/*")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Open ${file.name}"))
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        intent,
+                                        context.getString(R.string.chat_open_file_title, file.name),
+                                    ),
+                                )
                             }
                         },
                     )
@@ -191,15 +232,23 @@ fun ChatSheet(
                         )
                     },
                 ) {
-                    Icon(Icons.Default.Image, contentDescription = "Send image", tint = SquadAirPrimary)
+                    Icon(
+                        Icons.Default.Image,
+                        contentDescription = stringResource(R.string.chat_send_image_desc),
+                        tint = SquadAirPrimary,
+                    )
                 }
                 IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }) {
-                    Icon(Icons.Default.AttachFile, contentDescription = "Send file", tint = SquadAirPrimary)
+                    Icon(
+                        Icons.Default.AttachFile,
+                        contentDescription = stringResource(R.string.chat_send_file_desc),
+                        tint = SquadAirPrimary,
+                    )
                 }
                 OutlinedTextField(
                     value = textInput,
                     onValueChange = { textInput = it },
-                    placeholder = { Text("Message room...") },
+                    placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -210,7 +259,11 @@ fun ChatSheet(
                     },
                     enabled = textInput.isNotBlank(),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = SquadAirPrimary)
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = stringResource(R.string.chat_send_desc),
+                        tint = SquadAirPrimary,
+                    )
                 }
             }
         }
@@ -220,9 +273,11 @@ fun ChatSheet(
 @Composable
 private fun ChatMessageCard(
     item: MobileChatItem,
+    onOpenLink: (String) -> Unit,
     onDownload: (String) -> Unit,
     onOpenFile: (String) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     Card(
         colors = CardDefaults.cardColors(containerColor = SquadAirSurfaceElevated),
         shape = RoundedCornerShape(12.dp),
@@ -230,7 +285,11 @@ private fun ChatMessageCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = if (item.isSelf) "${item.senderNickname} (You)" else item.senderNickname,
+                text = if (item.isSelf) {
+                    stringResource(R.string.room_you_suffix, item.senderNickname)
+                } else {
+                    item.senderNickname
+                },
                 color = if (item.isSelf) SquadAirPrimary else SquadAirSpeakingGreen,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -239,8 +298,24 @@ private fun ChatMessageCard(
 
             when (val content = item.content) {
                 is MobileChatContent.Text -> {
+                    val annotated = remember(content.text) {
+                        buildChatAnnotatedText(content.text) { clicked ->
+                            if (clicked.startsWith("squad://", ignoreCase = true) ||
+                                clicked.startsWith("https://squadair.app/add-friend#", ignoreCase = true) ||
+                                clicked.startsWith("http://squadair.app/add-friend#", ignoreCase = true)
+                            ) {
+                                onOpenLink(clicked)
+                            } else {
+                                try {
+                                    uriHandler.openUri(clicked)
+                                } catch (_: Throwable) {
+                                    onOpenLink(clicked)
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = content.text,
+                        text = annotated,
                         color = SquadAirTextPrimary,
                         fontSize = 14.sp,
                     )
@@ -319,7 +394,7 @@ private fun BlobTransferControls(
                     FilledTonalButton(onClick = onDownload) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Download", fontSize = 12.sp)
+                        Text(stringResource(R.string.chat_download), fontSize = 12.sp)
                     }
                 }
                 is MobileBlobTransferState.Completed -> {
@@ -327,7 +402,7 @@ private fun BlobTransferControls(
                         FilledTonalButton(onClick = { onOpenFile(path) }) {
                             Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Open / Share", fontSize = 12.sp)
+                            Text(stringResource(R.string.chat_open_share), fontSize = 12.sp)
                         }
                     }
                 }
@@ -345,7 +420,7 @@ private fun BlobTransferControls(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = "Downloading ${state.receivedChunks}/${state.totalChunks} chunks...",
+                    text = stringResource(R.string.chat_downloading_chunks, state.receivedChunks, state.totalChunks),
                     color = SquadAirTextMuted,
                     fontSize = 11.sp,
                 )
@@ -429,6 +504,58 @@ private fun compressImageForInline(stream: java.io.InputStream?): ByteArray? {
         }
     }
     return null
+}
+
+private val CHAT_LINK_REGEX = Regex("""(?i)\b(?:https?|squad)://[^\s<>"'`]+""")
+
+private fun buildChatAnnotatedText(
+    raw: String,
+    onClick: (String) -> Unit,
+) = buildAnnotatedString {
+    var lastEnd = 0
+    for (match in CHAT_LINK_REGEX.findAll(raw)) {
+        val rawUrl = match.value
+        val cleaned = trimTrailingLinkPunctuation(rawUrl)
+        if (cleaned.length <= rawUrl.substringBefore("://").length + 3) continue
+        if (match.range.first > lastEnd) {
+            append(raw.substring(lastEnd, match.range.first))
+        }
+        withLink(
+            LinkAnnotation.Clickable(
+                tag = "URL",
+                styles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = SquadAirPrimary,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                ),
+            ) {
+                onClick(cleaned)
+            },
+        ) {
+            append(cleaned)
+        }
+        lastEnd = match.range.first + cleaned.length
+    }
+    if (lastEnd < raw.length) {
+        append(raw.substring(lastEnd))
+    }
+}
+
+private fun trimTrailingLinkPunctuation(raw: String): String {
+    var s = raw
+    while (s.isNotEmpty()) {
+        val ch = s.last()
+        val strip = when (ch) {
+            ',', '.', '!', '?', ';', ':' -> true
+            ')' -> s.count { it == ')' } > s.count { it == '(' }
+            ']' -> s.count { it == ']' } > s.count { it == '[' }
+            '}' -> s.count { it == '}' } > s.count { it == '{' }
+            else -> false
+        }
+        if (strip) s = s.dropLast(1) else break
+    }
+    return s
 }
 
 private fun formatBytes(bytes: Long): String {

@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.squadair.mobile.MainActivity
 import app.squadair.mobile.R
+import app.squadair.mobile.core.LocaleHelper
 import uniffi.squad_core.MobileIncomingCall
 import java.nio.ByteBuffer
 
@@ -273,23 +274,32 @@ object IncomingCallNotificationManager {
             )
             .build()
 
+        val lctx = LocaleHelper.wrapContext(context)
+        val fallbackSub = if (call.isPartyInvite) {
+            lctx.getString(R.string.notif_call_invite_sub)
+        } else {
+            lctx.getString(R.string.notif_call_direct_sub)
+        }
+
         try {
             nm.notify(NOTIFICATION_ID, callStyleNotification)
         } catch (_: IllegalArgumentException) {
             postFallbackNotification(
+                context = lctx,
                 nm = nm,
                 builder = baseBuilder,
                 callerName = callerName,
-                subtitle = if (call.isPartyInvite) "Incoming voice room invite" else "Incoming encrypted voice call",
+                subtitle = fallbackSub,
                 declinePendingIntent = declinePendingIntent,
                 acceptPendingIntent = acceptPendingIntent,
             )
         } catch (_: SecurityException) {
             postFallbackNotification(
+                context = lctx,
                 nm = nm,
                 builder = baseBuilder,
                 callerName = callerName,
-                subtitle = if (call.isPartyInvite) "Incoming voice room invite" else "Incoming encrypted voice call",
+                subtitle = fallbackSub,
                 declinePendingIntent = declinePendingIntent,
                 acceptPendingIntent = acceptPendingIntent,
             )
@@ -302,6 +312,7 @@ object IncomingCallNotificationManager {
     }
 
     private fun postFallbackNotification(
+        context: Context,
         nm: NotificationManager,
         builder: NotificationCompat.Builder,
         callerName: String,
@@ -312,8 +323,8 @@ object IncomingCallNotificationManager {
         val fallback = builder
             .setContentTitle(callerName)
             .setContentText(subtitle)
-            .addAction(0, "Decline", declinePendingIntent)
-            .addAction(0, "Accept", acceptPendingIntent)
+            .addAction(0, context.getString(R.string.call_decline), declinePendingIntent)
+            .addAction(0, context.getString(R.string.call_accept), acceptPendingIntent)
             .build()
         try {
             nm.notify(NOTIFICATION_ID, fallback)

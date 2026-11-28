@@ -2,6 +2,7 @@ package app.squadair.mobile.core
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -45,6 +46,12 @@ import java.io.File
 import java.net.Inet4Address
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class PendingAddFriend(
+    val friendCode: String,
+    val suggestedNickname: String,
+    val errorMessage: String? = null,
+)
+
 data class SquadUiState(
     val profile: MobileProfileSnapshot = MobileProfileSnapshot(
         nickname = "SquadUser",
@@ -87,6 +94,7 @@ data class SquadUiState(
     val isInPipMode: Boolean = false,
     val updateState: UpdateState = UpdateState.Idle,
     val updateBannerDismissed: Boolean = false,
+    val pendingAddFriend: PendingAddFriend? = null,
 )
 
 class SquadSessionRepository private constructor(private val appContext: Context) : MobileEventListener {
@@ -367,6 +375,116 @@ class SquadSessionRepository private constructor(private val appContext: Context
             controller.addFriendByCode(code)
             _uiState.update { it.copy(friends = controller.getFriends()) }
         }
+    }
+
+    fun formatFriendShareUrl(myFriendCode: String): String {
+        val trimmed = myFriendCode.trim()
+        val idx = trimmed.indexOf('#')
+        val encoded = if (idx >= 0) {
+            trimmed.substring(0, idx) + "%23" + trimmed.substring(idx + 1)
+        } else {
+            trimmed
+        }
+        return "https://squadair.app/add-friend#$encoded"
+    }
+
+    fun handleAddFriendLink(rawUriOrCode: String) {
+        val parsed = parseFriendShareInput(rawUriOrCode)
+        if (parsed == null) {
+            _uiState.update { it.copy(bannerMessage = "Invalid SquadAir Friend ID link") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                pendingAddFriend = PendingAddFriend(
+                    friendCode = parsed.first,
+                    suggestedNickname = parsed.second,
+                ),
+            )
+        }
+    }
+
+    fun confirmPendingAddFriend(optionalName: String) {
+        val pending = _uiState.value.pendingAddFriend ?: return
+        val baseCode = pending.friendCode.substringBefore('#').trim()
+        val cleanName = optionalName.trim()
+        val finalCode = if (cleanName.isNotEmpty()) {
+            "$baseCode#${Uri.encode(cleanName)}"
+        } else {
+            baseCode
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                controller.addFriendByCode(finalCode)
+                _uiState.update {
+                    it.copy(
+                        friends = controller.getFriends(),
+                        pendingAddFriend = null,
+                        bannerMessage = null,
+                    )
+                }
+            } catch (e: MobileCoreException) {
+                _uiState.update { state ->
+                    state.copy(
+                        pendingAddFriend = state.pendingAddFriend?.copy(
+                            errorMessage = e.message ?: "Invalid Friend ID",
+                        ),
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update { state ->
+                    state.copy(
+                        pendingAddFriend = state.pendingAddFriend?.copy(
+                            errorMessage = t.message ?: "Failed to add friend",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissPendingAddFriend() {
+        _uiState.update { it.copy(pendingAddFriend = null) }
+    }
+
+    private fun parseFriendShareInput(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim()
+        val lower = trimmed.lowercase()
+        val body = when {
+            lower.startsWith("https://squadair.app/add-friend#") ->
+                trimmed.substring("https://squadair.app/add-friend#".length)
+            lower.startsWith("http://squadair.app/add-friend#") ->
+                trimmed.substring("http://squadair.app/add-friend#".length)
+            lower.startsWith("squad://add-friend/") -> {
+                val inner = trimmed.substring("squad://add-friend/".length)
+                if (inner.lowercase().startsWith("sqf_")) inner else Uri.decode(inner)
+            }
+            lower.startsWith("squad://friend/") -> {
+                val inner = trimmed.substring("squad://friend/".length)
+                if (inner.lowercase().startsWith("sqf_")) inner else Uri.decode(inner)
+            }
+            else -> trimmed
+        }
+        val normalized = if (!body.contains('#')) {
+            val pctIdx = body.lowercase().indexOf("%23")
+            if (pctIdx >= 0) {
+                body.substring(0, pctIdx) + "#" + body.substring(pctIdx + 3)
+            } else {
+                body
+            }
+        } else {
+            body
+        }
+        if (!normalized.startsWith("sqf_")) return null
+        val sep = normalized.indexOf('#')
+        val base = if (sep >= 0) normalized.substring(0, sep) else normalized
+        if (base.length <= 4) return null
+        val nick = if (sep >= 0) {
+            runCatching { Uri.decode(normalized.substring(sep + 1)) }.getOrDefault("").trim()
+        } else {
+            ""
+        }
+        return normalized to nick
     }
 
     fun removeFriend(pubKeyHex: String) {

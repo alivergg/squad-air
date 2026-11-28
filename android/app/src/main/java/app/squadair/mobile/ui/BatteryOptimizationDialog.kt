@@ -23,12 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.squadair.mobile.R
 import app.squadair.mobile.core.BatterySurvivalHelper
 import app.squadair.mobile.core.OemFamily
 import app.squadair.mobile.ui.theme.SquadAirOnPrimary
@@ -69,7 +71,7 @@ fun BatteryOptimizationDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Background & Call Reliability",
+                    text = stringResource(R.string.battery_dialog_title),
                     color = SquadAirTextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -79,7 +81,11 @@ fun BatteryOptimizationDialog(
                     shape = RoundedCornerShape(8.dp),
                 ) {
                     Text(
-                        text = if (isIgnoring) "Status: Unrestricted" else "Status: Battery Restricted",
+                        text = if (isIgnoring) {
+                            stringResource(R.string.battery_status_unrestricted)
+                        } else {
+                            stringResource(R.string.battery_status_restricted)
+                        },
                         color = if (isIgnoring) SquadAirSpeakingGreen else SquadAirRelayYellow,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -91,7 +97,7 @@ fun BatteryOptimizationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "SquadAir maintains a direct encrypted P2P connection while minimized so friends see you online and incoming calls ring reliably.",
+                    text = stringResource(R.string.battery_dialog_body),
                     color = SquadAirTextMuted,
                     fontSize = 13.sp,
                 )
@@ -112,16 +118,22 @@ fun BatteryOptimizationDialog(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (isIgnoring) "Review Battery Exemption" else "Disable Battery Optimization")
+                        Text(
+                            if (isIgnoring) {
+                                stringResource(R.string.battery_review_btn)
+                            } else {
+                                stringResource(R.string.battery_disable_btn)
+                            },
+                        )
                     }
                     FilledTonalButton(
                         onClick = { BatterySurvivalHelper.openOemBackgroundSettings(context) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val buttonText = if (oem == OemFamily.GENERIC) {
-                            "Open System Battery Settings"
+                            stringResource(R.string.battery_open_system)
                         } else {
-                            "Open ${oem.displayName} Background Settings"
+                            stringResource(R.string.battery_open_oem, oem.displayName)
                         }
                         Text(buttonText)
                     }
@@ -131,7 +143,14 @@ fun BatteryOptimizationDialog(
         confirmButton = {
             Row {
                 TextButton(onClick = onDismiss) {
-                    Text(if (isIgnoring) "Done" else "Later", color = SquadAirPrimary)
+                    Text(
+                        if (isIgnoring) {
+                            stringResource(R.string.common_done)
+                        } else {
+                            stringResource(R.string.common_later)
+                        },
+                        color = SquadAirPrimary,
+                    )
                 }
             }
         },

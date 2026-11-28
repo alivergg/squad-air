@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wifi
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.squadair.mobile.R
 import app.squadair.mobile.core.AppUpdater
 import app.squadair.mobile.core.SquadSessionRepository
 import app.squadair.mobile.core.SquadUiState
@@ -109,20 +112,20 @@ fun LobbyScreen(
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Rooms") },
-                    label = { Text("Rooms") },
+                    icon = { Icon(Icons.Default.Home, contentDescription = stringResource(R.string.nav_rooms)) },
+                    label = { Text(stringResource(R.string.nav_rooms)) },
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Group, contentDescription = "Friends") },
-                    label = { Text("Friends") },
+                    icon = { Icon(Icons.Default.Group, contentDescription = stringResource(R.string.nav_friends)) },
+                    label = { Text(stringResource(R.string.nav_friends)) },
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Wifi, contentDescription = "LAN") },
-                    label = { Text("LAN") },
+                    icon = { Icon(Icons.Default.Wifi, contentDescription = stringResource(R.string.nav_lan)) },
+                    label = { Text(stringResource(R.string.nav_lan)) },
                 )
             }
         },
@@ -153,7 +156,7 @@ fun LobbyScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { repository.dismissBanner() }) {
-                            Text("Dismiss", color = SquadAirPrimary)
+                            Text(stringResource(R.string.common_dismiss), color = SquadAirPrimary)
                         }
                     }
                 }
@@ -258,7 +261,7 @@ private fun LobbyTopBar(
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = stringResource(R.string.common_settings),
                     tint = SquadAirPrimary,
                 )
             }
@@ -295,7 +298,7 @@ private fun QuickJoinTab(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Create New Room", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.lobby_create_room), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -306,7 +309,7 @@ private fun QuickJoinTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "6-Digit Room Code (SPAKE2)",
+                        text = stringResource(R.string.lobby_short_code_title),
                         color = SquadAirTextPrimary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
@@ -319,7 +322,7 @@ private fun QuickJoinTab(
                                 val filtered = raw.filter { it.isDigit() }.take(6)
                                 shortCodeInput = filtered
                             },
-                            placeholder = { Text("000 000") },
+                            placeholder = { Text(stringResource(R.string.lobby_short_code_placeholder)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -329,7 +332,7 @@ private fun QuickJoinTab(
                             onClick = { repository.joinRoomByShortCode(shortCodeInput) },
                             enabled = shortCodeInput.length == 6,
                         ) {
-                            Text("Join by Code")
+                            Text(stringResource(R.string.lobby_join_by_code))
                         }
                     }
                 }
@@ -343,7 +346,7 @@ private fun QuickJoinTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Invite Link (squad://...)",
+                        text = stringResource(R.string.lobby_invite_link_title),
                         color = SquadAirTextPrimary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
@@ -352,7 +355,7 @@ private fun QuickJoinTab(
                     OutlinedTextField(
                         value = inviteInput,
                         onValueChange = { inviteInput = it },
-                        placeholder = { Text("squad://<room>#<secret>") },
+                        placeholder = { Text(stringResource(R.string.lobby_invite_link_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -373,7 +376,7 @@ private fun QuickJoinTab(
                         ) {
                             Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Paste & Join")
+                            Text(stringResource(R.string.lobby_paste_and_join))
                         }
                         Button(
                             onClick = { repository.joinRoomByInvite(inviteInput) },
@@ -384,7 +387,7 @@ private fun QuickJoinTab(
                             ),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Join")
+                            Text(stringResource(R.string.lobby_join))
                         }
                     }
                 }
@@ -398,13 +401,13 @@ private fun QuickJoinTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Saved Channels",
+                    text = stringResource(R.string.lobby_saved_channels),
                     color = SquadAirTextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 TextButton(onClick = { saveDialogOpen = true }) {
-                    Text("+ Save Link", color = SquadAirPrimary)
+                    Text(stringResource(R.string.lobby_save_link_btn), color = SquadAirPrimary)
                 }
             }
         }
@@ -412,7 +415,7 @@ private fun QuickJoinTab(
         if (state.savedChannels.isEmpty()) {
             item {
                 Text(
-                    text = "No saved channels yet. Save an invite link for 1-tap access.",
+                    text = stringResource(R.string.lobby_no_saved_channels),
                     color = SquadAirTextMuted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -451,7 +454,7 @@ private fun QuickJoinTab(
                         IconButton(onClick = { repository.removeSavedChannel(ch.inviteUri) }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete channel",
+                                contentDescription = stringResource(R.string.lobby_delete_channel),
                                 tint = SquadAirTextMuted,
                             )
                         }
@@ -467,19 +470,19 @@ private fun QuickJoinTab(
         AlertDialog(
             onDismissRequest = { saveDialogOpen = false },
             containerColor = SquadAirSurfaceCard,
-            title = { Text("Save Channel", color = SquadAirTextPrimary) },
+            title = { Text(stringResource(R.string.lobby_save_channel_title), color = SquadAirTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = chName,
                         onValueChange = { chName = it },
-                        label = { Text("Channel Name") },
+                        label = { Text(stringResource(R.string.lobby_channel_name_label)) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = chUri,
                         onValueChange = { chUri = it },
-                        label = { Text("Invite URI (squad://...)") },
+                        label = { Text(stringResource(R.string.lobby_invite_uri_label)) },
                         singleLine = true,
                     )
                 }
@@ -492,12 +495,12 @@ private fun QuickJoinTab(
                     },
                     enabled = chUri.isNotBlank(),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { saveDialogOpen = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -511,6 +514,7 @@ private fun FriendsTab(
 ) {
     val context = LocalContext.current
     var friendCodeInput by remember { mutableStateOf("") }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -524,7 +528,7 @@ private fun FriendsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "My Friend Code (X25519)",
+                        text = stringResource(R.string.friends_my_code_title),
                         color = SquadAirTextPrimary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
@@ -539,26 +543,31 @@ private fun FriendsTab(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    val shareChooserTitle = stringResource(R.string.common_share_friend_link)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AnimatedCopyButton(
                             textToCopy = state.profile.myFriendCode,
-                            label = "Copy Code",
+                            label = stringResource(R.string.common_copy_id),
                             tonal = true,
                             modifier = Modifier.weight(1f),
                         )
                         FilledTonalButton(
+                            onClick = { showQrDialog = true },
+                        ) {
+                            Icon(Icons.Default.QrCode2, contentDescription = stringResource(R.string.common_show_qr), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.common_qr))
+                        }
+                        FilledTonalButton(
                             onClick = {
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, state.profile.myFriendCode)
+                                    putExtra(Intent.EXTRA_TEXT, repository.formatFriendShareUrl(state.profile.myFriendCode))
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share SquadAir Friend Code"))
+                                context.startActivity(Intent.createChooser(sendIntent, shareChooserTitle))
                             },
-                            modifier = Modifier.weight(1f),
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share")
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.common_share), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -572,7 +581,7 @@ private fun FriendsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Add Friend",
+                        text = stringResource(R.string.friends_add_title),
                         color = SquadAirTextPrimary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
@@ -582,7 +591,7 @@ private fun FriendsTab(
                         OutlinedTextField(
                             value = friendCodeInput,
                             onValueChange = { friendCodeInput = it },
-                            placeholder = { Text("sqf_...") },
+                            placeholder = { Text(stringResource(R.string.friends_add_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -598,7 +607,7 @@ private fun FriendsTab(
                                 contentColor = SquadAirOnPrimary,
                             ),
                         ) {
-                            Text("Add")
+                            Text(stringResource(R.string.friends_add_btn))
                         }
                     }
                 }
@@ -608,7 +617,7 @@ private fun FriendsTab(
         if (state.friends.isEmpty()) {
             item {
                 Text(
-                    text = "No friends added yet. Exchange sqf_ codes to call friends directly.",
+                    text = stringResource(R.string.friends_empty),
                     color = SquadAirTextMuted,
                     fontSize = 13.sp,
                 )
@@ -616,10 +625,11 @@ private fun FriendsTab(
         } else {
             items(state.friends, key = { it.pubKeyHex }) { friend ->
                 val avatar = remember(friend.pubKeyHex) { repository.getFriendIdenticon(friend.pubKeyHex) }
+                val onlineStr = stringResource(R.string.common_online)
                 val statusLabel = when {
-                    friend.online && friend.inRoom -> "Online • In Room"
-                    friend.online -> "Online"
-                    else -> "Offline"
+                    friend.online && friend.inRoom -> "$onlineStr • ${stringResource(R.string.friends_in_room)}"
+                    friend.online -> onlineStr
+                    else -> stringResource(R.string.common_offline)
                 }
                 val statusColor = when {
                     friend.online && friend.inRoom -> SquadAirMeshCyan
@@ -657,12 +667,12 @@ private fun FriendsTab(
                         ) {
                             Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Call")
+                            Text(stringResource(R.string.friends_call))
                         }
                         IconButton(onClick = { repository.removeFriend(friend.pubKeyHex) }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Remove friend",
+                                contentDescription = stringResource(R.string.friends_remove),
                                 tint = SquadAirTextMuted,
                             )
                         }
@@ -670,6 +680,26 @@ private fun FriendsTab(
                 }
             }
         }
+    }
+
+    if (showQrDialog) {
+        val shareUrl = remember(state.profile.myFriendCode) {
+            repository.formatFriendShareUrl(state.profile.myFriendCode)
+        }
+        val qrShareChooserTitle = stringResource(R.string.common_share_friend_link)
+        FriendQrDialog(
+            myFriendCode = state.profile.myFriendCode,
+            nickname = state.profile.nickname,
+            shareUrl = shareUrl,
+            onShareLink = {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareUrl)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, qrShareChooserTitle))
+            },
+            onDismiss = { showQrDialog = false },
+        )
     }
 }
 
@@ -704,7 +734,7 @@ private fun LanRoomsTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Host Local Wi-Fi Room",
+                        text = stringResource(R.string.lan_host_title),
                         color = SquadAirTextPrimary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
@@ -712,15 +742,15 @@ private fun LanRoomsTab(
                     OutlinedTextField(
                         value = lanRoomName,
                         onValueChange = { lanRoomName = it },
-                        label = { Text("Room Name (optional)") },
-                        placeholder = { Text("${state.profile.nickname}'s LAN") },
+                        label = { Text(stringResource(R.string.lan_room_name_label)) },
+                        placeholder = { Text(stringResource(R.string.lan_room_name_placeholder, state.profile.nickname)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = lanPassword,
                         onValueChange = { lanPassword = it },
-                        label = { Text("Password (optional)") },
+                        label = { Text(stringResource(R.string.lan_password_label)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
@@ -739,14 +769,14 @@ private fun LanRoomsTab(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Create LAN Room", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.lan_create_room), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
         item {
             Text(
-                text = "Local Wi-Fi Rooms (UDP 3479)",
+                text = stringResource(R.string.lan_local_rooms_title),
                 color = SquadAirTextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -759,7 +789,7 @@ private fun LanRoomsTab(
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Text(
-                        text = "Scanning local network for SquadAir LAN rooms...",
+                        text = stringResource(R.string.lan_scanning),
                         color = SquadAirTextMuted,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(16.dp),
@@ -789,7 +819,7 @@ private fun LanRoomsTab(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Host: ${room.hostNickname} • ${room.peerCount}/${room.maxPeers} peers",
+                                text = stringResource(R.string.lan_room_meta, room.hostNickname, room.peerCount.toInt(), room.maxPeers.toInt()),
                                 color = SquadAirTextMuted,
                                 fontSize = 12.sp,
                             )
@@ -797,7 +827,7 @@ private fun LanRoomsTab(
                         if (room.requiresPassword) {
                             Icon(
                                 imageVector = Icons.Default.Lock,
-                                contentDescription = "Password protected",
+                                contentDescription = stringResource(R.string.lan_password_protected),
                                 tint = SquadAirPrimary,
                             )
                         }
@@ -833,7 +863,7 @@ private fun LobbyUpdateBanner(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "SquadAir ${updateState.release.tagName} available",
+                        text = stringResource(R.string.update_banner_available, updateState.release.tagName),
                         color = SquadAirTextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -846,10 +876,10 @@ private fun LobbyUpdateBanner(
                                 contentColor = SquadAirOnPrimary,
                             ),
                         ) {
-                            Text("Download")
+                            Text(stringResource(R.string.update_banner_download))
                         }
                         TextButton(onClick = { repository.dismissUpdateBanner() }) {
-                            Text("Later", color = SquadAirTextMuted)
+                            Text(stringResource(R.string.common_later), color = SquadAirTextMuted)
                         }
                     }
                 }
@@ -868,7 +898,7 @@ private fun LobbyUpdateBanner(
                 ) {
                     val pct = updateState.progress?.let { "${(it * 100).toInt()}%" } ?: "..."
                     Text(
-                        text = "Downloading ${updateState.release.tagName} ($pct)",
+                        text = stringResource(R.string.settings_downloading_pct, updateState.release.tagName, pct),
                         color = SquadAirTextPrimary,
                         fontSize = 13.sp,
                     )
@@ -899,13 +929,13 @@ private fun LobbyUpdateBanner(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "${updateState.release.tagName} ready to install",
+                        text = stringResource(R.string.update_banner_ready, updateState.release.tagName),
                         color = SquadAirSpeakingGreen,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Button(onClick = { repository.installDownloadedUpdate() }) {
-                        Text("Install Update")
+                        Text(stringResource(R.string.settings_install_update))
                     }
                 }
             }
@@ -925,7 +955,7 @@ private fun LobbyUpdateBanner(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Allow app installs to finish updating to ${updateState.release.tagName}",
+                        text = stringResource(R.string.settings_grant_install, updateState.release.tagName),
                         color = SquadAirTextPrimary,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
@@ -936,7 +966,7 @@ private fun LobbyUpdateBanner(
                             installPermLauncher.launch(AppUpdater.createUnknownSourcesSettingsIntent(context))
                         },
                     ) {
-                        Text("Allow & Install")
+                        Text(stringResource(R.string.settings_allow_install))
                     }
                 }
             }
@@ -955,7 +985,7 @@ private fun LobbyUpdateBanner(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Update ${failedRelease.tagName} failed: ${updateState.message}",
+                            text = stringResource(R.string.update_banner_failed, failedRelease.tagName, updateState.message),
                             color = SquadAirDangerRed,
                             fontSize = 13.sp,
                         )
@@ -967,10 +997,10 @@ private fun LobbyUpdateBanner(
                                     contentColor = SquadAirOnPrimary,
                                 ),
                             ) {
-                                Text("Retry")
+                                Text(stringResource(R.string.common_retry))
                             }
                             TextButton(onClick = { repository.dismissUpdateBanner() }) {
-                                Text("Dismiss", color = SquadAirTextMuted)
+                                Text(stringResource(R.string.common_dismiss), color = SquadAirTextMuted)
                             }
                         }
                     }
@@ -992,18 +1022,18 @@ private fun LanPasswordDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SquadAirSurfaceCard,
-        title = { Text("Enter LAN Password", color = SquadAirTextPrimary) },
+        title = { Text(stringResource(R.string.lan_password_modal_title), color = SquadAirTextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Room \"${room.roomName}\" is protected by SPAKE2-LAN.",
+                    text = stringResource(R.string.lan_password_modal_body, room.roomName),
                     color = SquadAirTextMuted,
                     fontSize = 13.sp,
                 )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text(stringResource(R.string.lan_password_short)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                 )
@@ -1017,12 +1047,12 @@ private fun LanPasswordDialog(
                 onClick = { onConfirm(password) },
                 enabled = password.isNotBlank(),
             ) {
-                Text("Join")
+                Text(stringResource(R.string.lobby_join))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )

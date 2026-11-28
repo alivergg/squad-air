@@ -22,9 +22,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.squadair.mobile.R
 import app.squadair.mobile.ui.theme.SquadAirDangerRed
 import app.squadair.mobile.ui.theme.SquadAirMeshCyan
 import app.squadair.mobile.ui.theme.SquadAirOnPrimary
@@ -61,8 +63,14 @@ fun IncomingCallDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         val badgeText = buildString {
-                            append(if (call.isKnownFriend) "Verified Friend" else "X25519 Call")
-                            if (call.isPartyInvite) append(" • Party Invite")
+                            append(
+                                if (call.isKnownFriend) {
+                                    stringResource(R.string.call_verified_friend)
+                                } else {
+                                    stringResource(R.string.call_x25519)
+                                },
+                            )
+                            if (call.isPartyInvite) append(stringResource(R.string.call_party_suffix))
                         }
                         Text(
                             text = badgeText,
@@ -83,9 +91,9 @@ fun IncomingCallDialog(
         text = {
             Text(
                 text = if (call.isPartyInvite) {
-                    "Inviting you to join their active SquadAir voice room."
+                    stringResource(R.string.call_body_party)
                 } else {
-                    "Incoming encrypted SquadAir voice call."
+                    stringResource(R.string.call_body_direct)
                 },
                 color = SquadAirTextMuted,
                 fontSize = 14.sp,
@@ -101,7 +109,7 @@ fun IncomingCallDialog(
             ) {
                 Icon(Icons.Default.Call, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Accept & Join", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.call_accept_join), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -112,7 +120,7 @@ fun IncomingCallDialog(
             ) {
                 Icon(Icons.Default.CallEnd, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Decline")
+                Text(stringResource(R.string.call_decline))
             }
         },
     )

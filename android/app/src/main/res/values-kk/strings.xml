@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SquadAir</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Бас тарту</string>
+    <string name="common_close">Жабу</string>
+    <string name="common_save">Сақтау</string>
+    <string name="common_ok">OK</string>
+    <string name="common_dismiss">Жабу</string>
+    <string name="common_later">Кейінірек</string>
+    <string name="common_done">Дайын</string>
+    <string name="common_retry">Қайталау</string>
+    <string name="common_reset">Қалпына келтіру</string>
+    <string name="common_share">Бөлісу</string>
+    <string name="common_settings">Баптаулар</string>
+    <string name="common_online">Желіде</string>
+    <string name="common_offline">Желіден тыс</string>
+    <string name="common_copied">Көшірілді!</string>
+    <string name="common_copy_code">Кодты көшіру</string>
+    <string name="common_copy_id">ID көшіру</string>
+    <string name="common_qr">QR</string>
+    <string name="common_show_qr">QR көрсету</string>
+    <string name="common_share_friend_link">SquadAir дос сілтемесін бөлісу</string>
+
+    <!-- Navigation & Lobby -->
+    <string name="nav_rooms">Бөлмелер</string>
+    <string name="nav_friends">Достар</string>
+    <string name="nav_lan">LAN</string>
+    <string name="lobby_create_room">Жаңа бөлме ашу</string>
+    <string name="lobby_short_code_title">6 таңбалы бөлме коды (SPAKE2)</string>
+    <string name="lobby_short_code_placeholder" translatable="false">000 000</string>
+    <string name="lobby_join_by_code">Кодпен қосылу</string>
+    <string name="lobby_invite_link_title">Шақыру сілтемесі (squad://...)</string>
+    <string name="lobby_invite_link_placeholder" translatable="false">squad://&lt;room&gt;#&lt;secret&gt;</string>
+    <string name="lobby_paste_and_join">Қою және кіру</string>
+    <string name="lobby_join">Қосылу</string>
+    <string name="lobby_saved_channels">Сақталған арналар</string>
+    <string name="lobby_save_link_btn">+ Сілтемені сақтау</string>
+    <string name="lobby_no_saved_channels">Сақталған арналар жоқ. Бір түртумен кіру үшін шақыру сілтемесін сақтаңыз.</string>
+    <string name="lobby_delete_channel">Арнаны жою</string>
+    <string name="lobby_save_channel_title">Арнаны сақтау</string>
+    <string name="lobby_channel_name_label">Арна атауы</string>
+    <string name="lobby_invite_uri_label">Шақыру URI (squad://...)</string>
+
+    <!-- Friends & QR -->
+    <string name="friends_my_code_title">Менің дос кодым (X25519)</string>
+    <string name="friends_add_title">Дос қосу</string>
+    <string name="friends_add_placeholder" translatable="false">sqf_...</string>
+    <string name="friends_add_btn">Қосу</string>
+    <string name="friends_empty">Әзірге достар қосылмаған. Тікелей қоңырау шалу үшін sqf_ кодтарымен алмасыңыз.</string>
+    <string name="friends_call">Қоңырау</string>
+    <string name="friends_remove">Досты өшіру</string>
+    <string name="friends_in_room">Бөлмеде</string>
+    <string name="qr_title">Менің дос QR кодым</string>
+    <string name="qr_subtitle">SquadAir ішінде мені қосу үшін телефон камерасымен сканерлеңіз</string>
+    <string name="qr_failed">QR жасау мүмкін болмады</string>
+    <string name="add_friend_id_label">Дос ID</string>
+    <string name="add_friend_nick_label">Көрсетілетін аты (міндетті емес)</string>
+
+    <!-- LAN -->
+    <string name="lan_host_title">Жергілікті Wi-Fi бөлмесін ашу</string>
+    <string name="lan_room_name_label">Бөлме атауы (міндетті емес)</string>
+    <string name="lan_room_name_placeholder">%1$s LAN желісі</string>
+    <string name="lan_password_label">Құпиясөз (міндетті емес)</string>
+    <string name="lan_password_short">Құпиясөз</string>
+    <string name="lan_create_room">LAN бөлмесін ашу</string>
+    <string name="lan_local_rooms_title">Жергілікті Wi-Fi бөлмелері (UDP 3479)</string>
+    <string name="lan_scanning">Жергілікті желіден SquadAir LAN бөлмелері ізделуде...</string>
+    <string name="lan_room_meta">Хост: %1$s • %2$d/%3$d пир</string>
+    <string name="lan_password_protected">Құпиясөзбен қорғалған</string>
+    <string name="lan_password_modal_title">LAN құпиясөзін енгізіңіз</string>
+    <string name="lan_password_modal_body">\"%1$s\" бөлмесі SPAKE2-LAN арқылы қорғалған.</string>
+
+    <!-- Room -->
+    <string name="room_waiting_friends">Достардың қосылуы күтілуде. Жоғарыдағы 6 таңбалы кодты немесе шақыру сілтемесін бөлісіңіз.</string>
+    <string name="room_short_code_title">6 таңбалы бөлме коды (SPAKE2)</string>
+    <string name="room_short_code_expires">%1$d с кейін мерзімі бітеді</string>
+    <string name="room_voice_connected">Дауыс қосылды</string>
+    <string name="room_members_meta">Бөлмеде %1$d • E2EE</string>
+    <string name="room_short_code_btn">6 таңбалы код</string>
+    <string name="room_copy_invite_desc">Шақыру сілтемесін көшіру</string>
+    <string name="room_audio_route_desc">Аудио шығысы</string>
+    <string name="room_you_suffix">%1$s (Сіз)</string>
+    <string name="room_live_badge">LIVE</string>
+    <string name="room_watch_stream">Трансляцияны көру</string>
+    <string name="room_stop_stream">Тоқтату</string>
+    <string name="room_toggle_mic_desc">Микрофонды ауыстыру</string>
+    <string name="room_mute">Дыбысын өшіру</string>
+    <string name="room_unmute">Дыбысын қосу</string>
+    <string name="room_deafen_desc">Құлаққапты өшіру</string>
+    <string name="room_chat_desc">Чат</string>
+    <string name="room_invite_friend_desc">Дос шақыру</string>
+    <string name="room_leave_desc">Бөлмеден шығу</string>
+    <string name="room_invite_dialog_title">Досты бөлмеге шақыру</string>
+    <string name="room_invite_dialog_hint">Шифрланған X25519 шақыруларын жіберу үшін лоббидегі Достар қойындысынан достар қосыңыз.</string>
+    <string name="room_invite_btn">Шақыру</string>
+    <string name="room_invited_btn">Жіберілді</string>
+    <string name="room_status_muted">Дыбысы өшірулі</string>
+    <string name="room_status_speaking">Сөйлеп тұр</string>
+    <string name="room_status_listening">Тыңдап тұр</string>
+
+    <!-- Chat & Stream -->
+    <string name="chat_title">Бөлме чаты және Mini-Swarm файлдары</string>
+    <string name="chat_open_file_title">%1$s ашу</string>
+    <string name="chat_send_image_desc">Сурет жіберу</string>
+    <string name="chat_send_file_desc">Файл жіберу</string>
+    <string name="chat_input_placeholder">Бөлмеге хабарлама жазу...</string>
+    <string name="chat_send_desc">Жіберу</string>
+    <string name="chat_download">Жүктеп алу</string>
+    <string name="chat_open_share">Ашу / Бөлісу</string>
+    <string name="chat_downloading_chunks">%1$d/%2$d бөлік жүктелуде...</string>
+    <string name="stream_fullscreen_desc">Толық экран</string>
+    <string name="stream_close_desc">Трансляцияны жабу</string>
+    <string name="stream_relay_notice">Дауыс пен чат CGNAT Relay сервері арқылы белсенді. 1080p60 бейне үшін тікелей P2P немесе Mesh Relay пирі қажет.</string>
+    <string name="stream_volume_desc">Трансляция дыбысы</string>
+
+    <!-- Settings & Updater -->
+    <string name="settings_title">Дауыс және профиль баптаулары</string>
+    <string name="settings_change_avatar">Аватарды өзгерту</string>
+    <string name="settings_nickname_label">Лақап ат</string>
+    <string name="settings_my_friend_id">Менің X25519 дос ID</string>
+    <string name="settings_share_friend_desc">Дос сілтемесін бөлісу</string>
+    <string name="settings_language_label">Қолданба тілі</string>
+    <string name="settings_language_system">Жүйелік әдепкі (%1$s)</string>
+    <string name="settings_server_label">Rendezvous сервері</string>
+    <string name="settings_aec_title">Жаңғырықты басу (AEC3)</string>
+    <string name="settings_aec_sub">Дауыс зорайтқышпен сөйлескенде динамик жаңғырығын азайтады</string>
+    <string name="settings_aec_auto">Динамик үшін автоқосылады (ауыстырғанда алдыңғы баптау қалпына келеді)</string>
+    <string name="settings_ns_title">RNNoise шуды басу</string>
+    <string name="settings_ns_sub">Таза Rust тіліндегі нақты уақыттағы фондық шуды азайту</string>
+    <string name="settings_input_gain">Кіріс күшейтуі: %1$d%%</string>
+    <string name="settings_vad_threshold">VAD шекті деңгейі: %1$d dB</string>
+    <string name="settings_battery_title">Фондық жұмыс және батарея</string>
+    <string name="settings_battery_unrestricted">Шектеусіз</string>
+    <string name="settings_battery_restricted">Шектеулі (фондық режимде ұйықтауы мүмкін)</string>
+    <string name="settings_configure">Баптау</string>
+    <string name="settings_updates_title">Қолданба жаңартулары</string>
+    <string name="settings_version_label">%1$s нұсқасы</string>
+    <string name="settings_check_updates">Жаңартуларды тексеру</string>
+    <string name="settings_checking_updates">GitHub шығарылымдары тексерілуде...</string>
+    <string name="settings_up_to_date">Соңғы нұсқа (%1$s)</string>
+    <string name="settings_update_available">%1$s жаңартуы қолжетімді</string>
+    <string name="settings_download_install">Жүктеу және орнату</string>
+    <string name="settings_downloading_pct">%1$s жүктелуде (%2$s)</string>
+    <string name="settings_uninstall_hint">Егер ескі нұсқа пакет қақтығысымен сәтсіз болса, ескі қолданбаны бір рет өшіріп, осы шығарылымды орнатыңыз.</string>
+    <string name="settings_install_update">Жаңартуды орнату</string>
+    <string name="settings_grant_install">%1$s нұсқасын қолдану үшін SquadAir орнату рұқсатын беріңіз</string>
+    <string name="settings_allow_install">Рұқсат беру және орнату</string>
+    <string name="settings_save_close">Сақтау және жабу</string>
+    <string name="update_banner_available">SquadAir %1$s қолжетімді</string>
+    <string name="update_banner_download">Жүктеп алу</string>
+    <string name="update_banner_ready">%1$s орнатуға дайын</string>
+    <string name="update_banner_failed">%1$s жаңарту қатесі: %2$s</string>
+
+    <!-- Battery Dialog -->
+    <string name="battery_dialog_title">Фондық режим және қоңырау сенімділігі</string>
+    <string name="battery_status_unrestricted">Күйі: Шектеусіз</string>
+    <string name="battery_status_restricted">Күйі: Батарея шектелген</string>
+    <string name="battery_dialog_body">SquadAir қайырылған күйде тікелей шифрланған P2P байланысын сақтайды, сондықтан достарыңыз сізді желіде көреді және кіріс қоңыраулар сенімді жетеді.</string>
+    <string name="battery_review_btn">Батарея ерекшелігін тексеру</string>
+    <string name="battery_disable_btn">Батареяны оңтайландыруды өшіру</string>
+    <string name="battery_open_system">Жүйелік батарея баптауларын ашу</string>
+    <string name="battery_open_oem">%1$s фондық баптауларын ашу</string>
+
+    <!-- Calls & Foreground Service -->
+    <string name="call_verified_friend">Расталған дос</string>
+    <string name="call_x25519">X25519 қоңырауы</string>
+    <string name="call_party_suffix"> • Топтық шақыру</string>
+    <string name="call_body_party">Белсенді SquadAir дауыс бөлмесіне қосылуға шақырады.</string>
+    <string name="call_body_direct">Кіріс шифрланған SquadAir дауыстық қоңырауы.</string>
+    <string name="call_accept_join">Қабылдау және қосылу</string>
+    <string name="call_accept">Қабылдау</string>
+    <string name="call_decline">Қабылдамау</string>
+    <string name="notif_call_invite_sub">Дауыс бөлмесіне кіріс шақыру</string>
+    <string name="notif_call_direct_sub">Кіріс шифрланған дауыстық қоңырау</string>
+    <plurals name="notif_peers_count">
+        <item quantity="one">%1$d пир</item>
+        <item quantity="other">%1$d пир</item>
+    </plurals>
+    <string name="fgs_connected_title">SquadAir • Қосылды (%1$s)</string>
+    <string name="fgs_deafened">Құлаққап өшірулі</string>
+    <string name="fgs_mic_muted">Микрофон өшірулі</string>
+    <string name="fgs_mic_live">Микрофон қосулы</string>
+    <string name="fgs_mute_mic">Микрофонды өшіру</string>
+    <string name="fgs_unmute_mic">Микрофонды қосу</string>
+    <string name="fgs_disconnect">Ажырату</string>
+    <string name="fgs_channel_name">Белсенді дауыс бөлмесі</string>
+    <string name="fgs_channel_desc">Қолданба фондық режимде болғанда шифрланған P2P дауысты белсенді ұстайды</string>
+</resources>

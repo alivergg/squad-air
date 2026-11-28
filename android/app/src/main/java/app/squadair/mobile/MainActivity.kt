@@ -2,6 +2,7 @@ package app.squadair.mobile
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -28,8 +29,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.squadair.mobile.core.BatterySurvivalHelper
+import app.squadair.mobile.core.LocaleHelper
 import app.squadair.mobile.core.SquadSessionRepository
 import app.squadair.mobile.service.IncomingCallNotificationManager
+import app.squadair.mobile.ui.AddFriendConfirmDialog
 import app.squadair.mobile.ui.BatteryOptimizationDialog
 import app.squadair.mobile.ui.IncomingCallDialog
 import app.squadair.mobile.ui.LobbyScreen
@@ -41,6 +44,10 @@ import app.squadair.mobile.ui.theme.SquadAirTheme
 class MainActivity : ComponentActivity() {
     private lateinit var repository: SquadSessionRepository
     private var showBatteryOnboarding by mutableStateOf(false)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -110,6 +117,18 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { showBatteryOnboarding = false },
                         )
                     }
+
+                    state.pendingAddFriend?.let { pending ->
+                        AddFriendConfirmDialog(
+                            friendCode = pending.friendCode,
+                            suggestedNickname = pending.suggestedNickname,
+                            errorMessage = pending.errorMessage,
+                            onConfirm = { optionalName ->
+                                repository.confirmPendingAddFriend(optionalName)
+                            },
+                            onDismiss = { repository.dismissPendingAddFriend() },
+                        )
+                    }
                 }
             }
         }
@@ -165,8 +184,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         val data = intent.data ?: return
-        if (data.scheme == "squad" || data.scheme == "voice") {
-            repository.joinRoomByInvite(data.toString())
+        val rawUri = data.toString()
+        val scheme = data.scheme?.lowercase()
+        val host = data.host?.lowercase()
+        val path = data.path.orEmpty()
+        when {
+            (scheme == "https" || scheme == "http") &&
+                host == "squadair.app" &&
+                path.startsWith("/add-friend") -> {
+                repository.handleAddFriendLink(rawUri)
+            }
+            scheme == "squad" && (host == "add-friend" || host == "friend") -> {
+                repository.handleAddFriendLink(rawUri)
+            }
+            scheme == "squad" || scheme == "voice" -> {
+                repository.joinRoomByInvite(rawUri)
+            }
         }
     }
 

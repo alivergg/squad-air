@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SquadAir</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Отмена</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_save">Сохранить</string>
+    <string name="common_ok">ОК</string>
+    <string name="common_dismiss">Скрыть</string>
+    <string name="common_later">Позже</string>
+    <string name="common_done">Готово</string>
+    <string name="common_retry">Повторить</string>
+    <string name="common_reset">Сбросить</string>
+    <string name="common_share">Поделиться</string>
+    <string name="common_settings">Настройки</string>
+    <string name="common_online">В сети</string>
+    <string name="common_offline">Не в сети</string>
+    <string name="common_copied">Скопировано!</string>
+    <string name="common_copy_code">Копировать код</string>
+    <string name="common_copy_id">Копировать ID</string>
+    <string name="common_qr">QR</string>
+    <string name="common_show_qr">Показать QR</string>
+    <string name="common_share_friend_link">Поделиться ссылкой друга SquadAir</string>
+
+    <!-- Navigation & Lobby -->
+    <string name="nav_rooms">Комнаты</string>
+    <string name="nav_friends">Друзья</string>
+    <string name="nav_lan">LAN</string>
+    <string name="lobby_create_room">Создать комнату</string>
+    <string name="lobby_short_code_title">6-значный код комнаты (SPAKE2)</string>
+    <string name="lobby_short_code_placeholder" translatable="false">000 000</string>
+    <string name="lobby_join_by_code">Войти по коду</string>
+    <string name="lobby_invite_link_title">Инвайт-ссылка (squad://...)</string>
+    <string name="lobby_invite_link_placeholder" translatable="false">squad://&lt;room&gt;#&lt;secret&gt;</string>
+    <string name="lobby_paste_and_join">Вставить и войти</string>
+    <string name="lobby_join">Войти</string>
+    <string name="lobby_saved_channels">Сохранённые каналы</string>
+    <string name="lobby_save_link_btn">+ Сохранить</string>
+    <string name="lobby_no_saved_channels">Нет сохранённых каналов. Добавьте инвайт-ссылку для входа в один тап.</string>
+    <string name="lobby_delete_channel">Удалить канал</string>
+    <string name="lobby_save_channel_title">Сохранить канал</string>
+    <string name="lobby_channel_name_label">Название канала</string>
+    <string name="lobby_invite_uri_label">Инвайт-ссылка (squad://...)</string>
+
+    <!-- Friends & QR -->
+    <string name="friends_my_code_title">Мой код друга (X25519)</string>
+    <string name="friends_add_title">Добавить друга</string>
+    <string name="friends_add_placeholder" translatable="false">sqf_...</string>
+    <string name="friends_add_btn">Добавить</string>
+    <string name="friends_empty">Список друзей пуст. Обменяйтесь кодами sqf_, чтобы звонить напрямую.</string>
+    <string name="friends_call">Позвонить</string>
+    <string name="friends_remove">Удалить друга</string>
+    <string name="friends_in_room">В комнате</string>
+    <string name="qr_title">Мой QR-код друга</string>
+    <string name="qr_subtitle">Наведите камеру телефона, чтобы добавить меня в SquadAir</string>
+    <string name="qr_failed">Не удалось создать QR</string>
+    <string name="add_friend_id_label">ID друга</string>
+    <string name="add_friend_nick_label">Отображаемое имя (необязательно)</string>
+
+    <!-- LAN -->
+    <string name="lan_host_title">Создать локальную Wi-Fi комнату</string>
+    <string name="lan_room_name_label">Название комнаты (необязательно)</string>
+    <string name="lan_room_name_placeholder">LAN от %1$s</string>
+    <string name="lan_password_label">Пароль (необязательно)</string>
+    <string name="lan_password_short">Пароль</string>
+    <string name="lan_create_room">Создать LAN-комнату</string>
+    <string name="lan_local_rooms_title">Локальные Wi-Fi комнаты (UDP 3479)</string>
+    <string name="lan_scanning">Поиск LAN-комнат SquadAir в локальной сети...</string>
+    <string name="lan_room_meta">Хост: %1$s • %2$d/%3$d пиров</string>
+    <string name="lan_password_protected">Защищено паролем</string>
+    <string name="lan_password_modal_title">Введите пароль LAN</string>
+    <string name="lan_password_modal_body">Комната \"%1$s\" защищена протоколом SPAKE2-LAN.</string>
+
+    <!-- Room -->
+    <string name="room_waiting_friends">Ожидаем друзей. Поделитесь 6-значным кодом или инвайт-ссылкой выше.</string>
+    <string name="room_short_code_title">6-значный код комнаты (SPAKE2)</string>
+    <string name="room_short_code_expires">Истекает через %1$d с</string>
+    <string name="room_voice_connected">Голос подключён</string>
+    <string name="room_members_meta">%1$d в комнате • E2EE</string>
+    <string name="room_short_code_btn">6-значный код</string>
+    <string name="room_copy_invite_desc">Копировать инвайт</string>
+    <string name="room_audio_route_desc">Вывод звука</string>
+    <string name="room_you_suffix">%1$s (Вы)</string>
+    <string name="room_live_badge">LIVE</string>
+    <string name="room_watch_stream">Смотреть стрим</string>
+    <string name="room_stop_stream">Стоп</string>
+    <string name="room_toggle_mic_desc">Переключить микрофон</string>
+    <string name="room_mute">Замутить</string>
+    <string name="room_unmute">Вкл. микр.</string>
+    <string name="room_deafen_desc">Заглушить звук</string>
+    <string name="room_chat_desc">Чат</string>
+    <string name="room_invite_friend_desc">Пригласить друга</string>
+    <string name="room_leave_desc">Покинуть комнату</string>
+    <string name="room_invite_dialog_title">Пригласить друга в комнату</string>
+    <string name="room_invite_dialog_hint">Добавьте друзей во вкладке «Друзья», чтобы отправлять зашифрованные X25519-инвайты.</string>
+    <string name="room_invite_btn">Позвать</string>
+    <string name="room_invited_btn">Отправлено</string>
+    <string name="room_status_muted">Без микро</string>
+    <string name="room_status_speaking">Говорит</string>
+    <string name="room_status_listening">Слушает</string>
+
+    <!-- Chat & Stream -->
+    <string name="chat_title">Чат комнаты и файлы Mini-Swarm</string>
+    <string name="chat_open_file_title">Открыть %1$s</string>
+    <string name="chat_send_image_desc">Отправить фото</string>
+    <string name="chat_send_file_desc">Отправить файл</string>
+    <string name="chat_input_placeholder">Сообщение в комнату...</string>
+    <string name="chat_send_desc">Отправить</string>
+    <string name="chat_download">Скачать</string>
+    <string name="chat_open_share">Открыть / Поделиться</string>
+    <string name="chat_downloading_chunks">Загрузка чанков: %1$d/%2$d...</string>
+    <string name="stream_fullscreen_desc">На весь экран</string>
+    <string name="stream_close_desc">Закрыть стрим</string>
+    <string name="stream_relay_notice">Голос и чат работают через CGNAT-сервер Relay. Для стрима 1080p60 требуется прямое P2P-соединение или пир Mesh Relay.</string>
+    <string name="stream_volume_desc">Громкость стрима</string>
+
+    <!-- Settings & Updater -->
+    <string name="settings_title">Настройки голоса и профиля</string>
+    <string name="settings_change_avatar">Сменить аватар</string>
+    <string name="settings_nickname_label">Никнейм</string>
+    <string name="settings_my_friend_id">Мой X25519 ID друга</string>
+    <string name="settings_share_friend_desc">Поделиться ссылкой друга</string>
+    <string name="settings_language_label">Язык приложения</string>
+    <string name="settings_language_system">По умолчанию (%1$s)</string>
+    <string name="settings_server_label">Сервер рандеву</string>
+    <string name="settings_aec_title">Эхоподавление (AEC3)</string>
+    <string name="settings_aec_sub">Убирает фон и эхо при разговоре по громкой связи</string>
+    <string name="settings_aec_auto">Автовключение для динамика (возвращает прошлый режим при переключении)</string>
+    <string name="settings_ns_title">Шумоподавление RNNoise</string>
+    <string name="settings_ns_sub">Подавление фоновых шумов в реальном времени на чистом Rust</string>
+    <string name="settings_input_gain">Усиление микрофона: %1$d%%</string>
+    <string name="settings_vad_threshold">Порог VAD: %1$d дБ</string>
+    <string name="settings_battery_title">Работа в фоне и батарея</string>
+    <string name="settings_battery_unrestricted">Без ограничений</string>
+    <string name="settings_battery_restricted">С ограничениями (может засыпать в фоне)</string>
+    <string name="settings_configure">Настроить</string>
+    <string name="settings_updates_title">Обновления приложения</string>
+    <string name="settings_version_label">Версия %1$s</string>
+    <string name="settings_check_updates">Проверить обновления</string>
+    <string name="settings_checking_updates">Проверка релизов на GitHub...</string>
+    <string name="settings_up_to_date">Установлена свежая версия (%1$s)</string>
+    <string name="settings_update_available">Доступно обновление %1$s</string>
+    <string name="settings_download_install">Скачать и установить</string>
+    <string name="settings_downloading_pct">Загрузка %1$s (%2$s)</string>
+    <string name="settings_uninstall_hint">Если старая сборка выдаёт конфликт пакетов, удалите её один раз и установите этот релиз.</string>
+    <string name="settings_install_update">Установить обновление</string>
+    <string name="settings_grant_install">Разрешите SquadAir установку пакетов для обновления до %1$s</string>
+    <string name="settings_allow_install">Разрешить и установить</string>
+    <string name="settings_save_close">Сохранить и закрыть</string>
+    <string name="update_banner_available">Доступен SquadAir %1$s</string>
+    <string name="update_banner_download">Скачать</string>
+    <string name="update_banner_ready">Версия %1$s готова к установке</string>
+    <string name="update_banner_failed">Ошибка обновления %1$s: %2$s</string>
+
+    <!-- Battery Dialog -->
+    <string name="battery_dialog_title">Работа в фоне и стабильность звонков</string>
+    <string name="battery_status_unrestricted">Статус: Без ограничений</string>
+    <string name="battery_status_restricted">Статус: Ограничено системой</string>
+    <string name="battery_dialog_body">SquadAir поддерживает прямое зашифрованное P2P-соединение в свёрнутом виде, чтобы друзья видели вас в сети, а входящие звонки доходили без задержек.</string>
+    <string name="battery_review_btn">Проверить исключения батареи</string>
+    <string name="battery_disable_btn">Отключить оптимизацию батареи</string>
+    <string name="battery_open_system">Открыть системные настройки батареи</string>
+    <string name="battery_open_oem">Открыть фоновые настройки %1$s</string>
+
+    <!-- Calls & Foreground Service -->
+    <string name="call_verified_friend">Подтверждённый друг</string>
+    <string name="call_x25519">Звонок X25519</string>
+    <string name="call_party_suffix"> • Инвайт в пати</string>
+    <string name="call_body_party">Приглашает вас в активную голосовую комнату SquadAir.</string>
+    <string name="call_body_direct">Входящий зашифрованный голосовой звонок SquadAir.</string>
+    <string name="call_accept_join">Принять и войти</string>
+    <string name="call_accept">Принять</string>
+    <string name="call_decline">Отклонить</string>
+    <string name="notif_call_invite_sub">Входящий инвайт в голосовую комнату</string>
+    <string name="notif_call_direct_sub">Входящий зашифрованный звонок</string>
+    <plurals name="notif_peers_count">
+        <item quantity="one">%1$d пир</item>
+        <item quantity="few">%1$d пира</item>
+        <item quantity="many">%1$d пиров</item>
+        <item quantity="other">%1$d пира</item>
+    </plurals>
+    <string name="fgs_connected_title">SquadAir • Подключено (%1$s)</string>
+    <string name="fgs_deafened">Звук выкл.</string>
+    <string name="fgs_mic_muted">Микр. выкл.</string>
+    <string name="fgs_mic_live">Микр. вкл.</string>
+    <string name="fgs_mute_mic">Выкл. микр.</string>
+    <string name="fgs_unmute_mic">Вкл. микр.</string>
+    <string name="fgs_disconnect">Отключиться</string>
+    <string name="fgs_channel_name">Активная голосовая комната</string>
+    <string name="fgs_channel_desc">Поддерживает зашифрованную P2P-связь, когда приложение свёрнуто</string>
+</resources>

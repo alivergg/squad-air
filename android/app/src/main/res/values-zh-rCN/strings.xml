@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SquadAir</string>
+
+    <!-- Common -->
+    <string name="common_cancel">取消</string>
+    <string name="common_close">关闭</string>
+    <string name="common_save">保存</string>
+    <string name="common_ok">确定</string>
+    <string name="common_dismiss">忽略</string>
+    <string name="common_later">稍后</string>
+    <string name="common_done">完成</string>
+    <string name="common_retry">重试</string>
+    <string name="common_reset">重置</string>
+    <string name="common_share">分享</string>
+    <string name="common_settings">设置</string>
+    <string name="common_online">在线</string>
+    <string name="common_offline">离线</string>
+    <string name="common_copied">已复制！</string>
+    <string name="common_copy_code">复制代码</string>
+    <string name="common_copy_id">复制 ID</string>
+    <string name="common_qr">QR</string>
+    <string name="common_show_qr">显示 QR 码</string>
+    <string name="common_share_friend_link">分享 SquadAir 好友链接</string>
+
+    <!-- Navigation & Lobby -->
+    <string name="nav_rooms">房间</string>
+    <string name="nav_friends">好友</string>
+    <string name="nav_lan">LAN</string>
+    <string name="lobby_create_room">创建新房间</string>
+    <string name="lobby_short_code_title">6 位房间码 (SPAKE2)</string>
+    <string name="lobby_short_code_placeholder" translatable="false">000 000</string>
+    <string name="lobby_join_by_code">通过房间码加入</string>
+    <string name="lobby_invite_link_title">邀请链接 (squad://...)</string>
+    <string name="lobby_invite_link_placeholder" translatable="false">squad://&lt;room&gt;#&lt;secret&gt;</string>
+    <string name="lobby_paste_and_join">粘贴并加入</string>
+    <string name="lobby_join">加入</string>
+    <string name="lobby_saved_channels">已保存的频道</string>
+    <string name="lobby_save_link_btn">+ 保存链接</string>
+    <string name="lobby_no_saved_channels">暂无已保存的频道。保存邀请链接即可一键直达。</string>
+    <string name="lobby_delete_channel">删除频道</string>
+    <string name="lobby_save_channel_title">保存频道</string>
+    <string name="lobby_channel_name_label">频道名称</string>
+    <string name="lobby_invite_uri_label">邀请 URI (squad://...)</string>
+
+    <!-- Friends & QR -->
+    <string name="friends_my_code_title">我的好友码 (X25519)</string>
+    <string name="friends_add_title">添加好友</string>
+    <string name="friends_add_placeholder" translatable="false">sqf_...</string>
+    <string name="friends_add_btn">添加</string>
+    <string name="friends_empty">尚未添加好友。交换 sqf_ 好友码即可直接发起通话。</string>
+    <string name="friends_call">呼叫</string>
+    <string name="friends_remove">删除好友</string>
+    <string name="friends_in_room">房间中</string>
+    <string name="qr_title">我的好友 QR 码</string>
+    <string name="qr_subtitle">使用手机相机扫描即可在 SquadAir 中添加我</string>
+    <string name="qr_failed">无法生成 QR 码</string>
+    <string name="add_friend_id_label">好友 ID</string>
+    <string name="add_friend_nick_label">显示名称（可选）</string>
+
+    <!-- LAN -->
+    <string name="lan_host_title">创建本地 Wi-Fi 房间</string>
+    <string name="lan_room_name_label">房间名称（可选）</string>
+    <string name="lan_room_name_placeholder">%1$s 的 LAN</string>
+    <string name="lan_password_label">密码（可选）</string>
+    <string name="lan_password_short">密码</string>
+    <string name="lan_create_room">创建 LAN 房间</string>
+    <string name="lan_local_rooms_title">本地 Wi-Fi 房间 (UDP 3479)</string>
+    <string name="lan_scanning">正在扫描局域网内的 SquadAir LAN 房间...</string>
+    <string name="lan_room_meta">房主：%1$s • %2$d/%3$d 节点</string>
+    <string name="lan_password_protected">受密码保护</string>
+    <string name="lan_password_modal_title">输入 LAN 密码</string>
+    <string name="lan_password_modal_body">房间“%1$s”受 SPAKE2-LAN 保护。</string>
+
+    <!-- Room -->
+    <string name="room_waiting_friends">正在等待好友加入。请分享上方的 6 位房间码或邀请链接。</string>
+    <string name="room_short_code_title">6 位房间码 (SPAKE2)</string>
+    <string name="room_short_code_expires">%1$d 秒后过期</string>
+    <string name="room_voice_connected">语音已连接</string>
+    <string name="room_members_meta">房间内 %1$d 人 • E2EE</string>
+    <string name="room_short_code_btn">6 位房间码</string>
+    <string name="room_copy_invite_desc">复制邀请链接</string>
+    <string name="room_audio_route_desc">音频输出</string>
+    <string name="room_you_suffix">%1$s（我）</string>
+    <string name="room_live_badge">LIVE</string>
+    <string name="room_watch_stream">观看直播</string>
+    <string name="room_stop_stream">停止</string>
+    <string name="room_toggle_mic_desc">切换麦克风</string>
+    <string name="room_mute">静音</string>
+    <string name="room_unmute">取消静音</string>
+    <string name="room_deafen_desc">耳机静音</string>
+    <string name="room_chat_desc">聊天</string>
+    <string name="room_invite_friend_desc">邀请好友</string>
+    <string name="room_leave_desc">离开房间</string>
+    <string name="room_invite_dialog_title">邀请好友加入房间</string>
+    <string name="room_invite_dialog_hint">在大厅的好友标签页添加好友，即可发送 X25519 加密邀请。</string>
+    <string name="room_invite_btn">邀请</string>
+    <string name="room_invited_btn">已发送</string>
+    <string name="room_status_muted">已静音</string>
+    <string name="room_status_speaking">正在说话</string>
+    <string name="room_status_listening">正在收听</string>
+
+    <!-- Chat & Stream -->
+    <string name="chat_title">房间聊天与 Mini-Swarm 文件</string>
+    <string name="chat_open_file_title">打开 %1$s</string>
+    <string name="chat_send_image_desc">发送图片</string>
+    <string name="chat_send_file_desc">发送文件</string>
+    <string name="chat_input_placeholder">向房间发送消息...</string>
+    <string name="chat_send_desc">发送</string>
+    <string name="chat_download">下载</string>
+    <string name="chat_open_share">打开 / 分享</string>
+    <string name="chat_downloading_chunks">正在下载 %1$d/%2$d 个分块...</string>
+    <string name="stream_fullscreen_desc">切换全屏</string>
+    <string name="stream_close_desc">关闭直播</string>
+    <string name="stream_relay_notice">语音和聊天正通过 CGNAT 服务器 Relay 中继运行。1080p60 视频需要直连 P2P 或 Mesh Relay 节点。</string>
+    <string name="stream_volume_desc">直播音量</string>
+
+    <!-- Settings & Updater -->
+    <string name="settings_title">语音与个人资料设置</string>
+    <string name="settings_change_avatar">更换头像</string>
+    <string name="settings_nickname_label">昵称</string>
+    <string name="settings_my_friend_id">我的 X25519 好友 ID</string>
+    <string name="settings_share_friend_desc">分享好友链接</string>
+    <string name="settings_language_label">应用语言</string>
+    <string name="settings_language_system">系统默认 (%1$s)</string>
+    <string name="settings_server_label">Rendezvous 服务器</string>
+    <string name="settings_aec_title">回声消除 (AEC3)</string>
+    <string name="settings_aec_sub">减少外放通话时的扬声器啸叫与回声</string>
+    <string name="settings_aec_auto">使用扬声器时自动开启（切换后恢复原设置）</string>
+    <string name="settings_ns_title">RNNoise 降噪</string>
+    <string name="settings_ns_sub">基于纯 Rust 的实时背景噪音消除</string>
+    <string name="settings_input_gain">输入增益：%1$d%%</string>
+    <string name="settings_vad_threshold">VAD 门限阈值：%1$d dB</string>
+    <string name="settings_battery_title">后台与电池保活</string>
+    <string name="settings_battery_unrestricted">无限制</string>
+    <string name="settings_battery_restricted">受限制（后台可能休眠）</string>
+    <string name="settings_configure">配置</string>
+    <string name="settings_updates_title">应用更新</string>
+    <string name="settings_version_label">版本 %1$s</string>
+    <string name="settings_check_updates">检查更新</string>
+    <string name="settings_checking_updates">正在检查 GitHub 发布版本...</string>
+    <string name="settings_up_to_date">已是最新版本 (%1$s)</string>
+    <string name="settings_update_available">有可用更新 %1$s</string>
+    <string name="settings_download_install">下载并安装</string>
+    <string name="settings_downloading_pct">正在下载 %1$s (%2$s)</string>
+    <string name="settings_uninstall_hint">如果旧版本因软件包冲突安装失败，请先卸载旧版应用再安装此版本。</string>
+    <string name="settings_install_update">安装更新</string>
+    <string name="settings_grant_install">请授予 SquadAir 安装权限以应用 %1$s</string>
+    <string name="settings_allow_install">允许并安装</string>
+    <string name="settings_save_close">保存并关闭</string>
+    <string name="update_banner_available">SquadAir %1$s 可用</string>
+    <string name="update_banner_download">下载</string>
+    <string name="update_banner_ready">%1$s 已准备好安装</string>
+    <string name="update_banner_failed">更新 %1$s 失败：%2$s</string>
+
+    <!-- Battery Dialog -->
+    <string name="battery_dialog_title">后台与通话稳定性</string>
+    <string name="battery_status_unrestricted">状态：无限制</string>
+    <string name="battery_status_restricted">状态：电池受限</string>
+    <string name="battery_dialog_body">SquadAir 在最小化时仍会保持加密 P2P 直连，确保好友能看到你在线并稳定接收来电提醒。</string>
+    <string name="battery_review_btn">检查电池豁免</string>
+    <string name="battery_disable_btn">关闭电池优化</string>
+    <string name="battery_open_system">打开系统电池设置</string>
+    <string name="battery_open_oem">打开 %1$s 后台设置</string>
+
+    <!-- Calls & Foreground Service -->
+    <string name="call_verified_friend">已验证好友</string>
+    <string name="call_x25519">X25519 通话</string>
+    <string name="call_party_suffix"> • 队伍邀请</string>
+    <string name="call_body_party">邀请你加入当前活跃的 SquadAir 语音房间。</string>
+    <string name="call_body_direct">收到加密的 SquadAir 语音来电。</string>
+    <string name="call_accept_join">接听并加入</string>
+    <string name="call_accept">接听</string>
+    <string name="call_decline">拒绝</string>
+    <string name="notif_call_invite_sub">收到语音房间邀请</string>
+    <string name="notif_call_direct_sub">收到加密语音来电</string>
+    <plurals name="notif_peers_count">
+        <item quantity="other">%1$d 个节点</item>
+    </plurals>
+    <string name="fgs_connected_title">SquadAir • 已连接 (%1$s)</string>
+    <string name="fgs_deafened">耳机已静音</string>
+    <string name="fgs_mic_muted">麦克风已静音</string>
+    <string name="fgs_mic_live">麦克风开启</string>
+    <string name="fgs_mute_mic">静音麦克风</string>
+    <string name="fgs_unmute_mic">取消静音</string>
+    <string name="fgs_disconnect">断开连接</string>
+    <string name="fgs_channel_name">活跃语音房间</string>
+    <string name="fgs_channel_desc">在应用处于后台时保持加密 P2P 语音连接</string>
+</resources>

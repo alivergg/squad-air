@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SquadAir</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Anuluj</string>
+    <string name="common_close">Zamknij</string>
+    <string name="common_save">Zapisz</string>
+    <string name="common_ok">OK</string>
+    <string name="common_dismiss">Odrzuć</string>
+    <string name="common_later">Później</string>
+    <string name="common_done">Gotowe</string>
+    <string name="common_retry">Ponów</string>
+    <string name="common_reset">Resetuj</string>
+    <string name="common_share">Udostępnij</string>
+    <string name="common_settings">Ustawienia</string>
+    <string name="common_online">Online</string>
+    <string name="common_offline">Offline</string>
+    <string name="common_copied">Skopiowano!</string>
+    <string name="common_copy_code">Kopiuj kod</string>
+    <string name="common_copy_id">Kopiuj ID</string>
+    <string name="common_qr">QR</string>
+    <string name="common_show_qr">Pokaż QR</string>
+    <string name="common_share_friend_link">Udostępnij link znajomego SquadAir</string>
+
+    <!-- Navigation & Lobby -->
+    <string name="nav_rooms">Pokoje</string>
+    <string name="nav_friends">Znajomi</string>
+    <string name="nav_lan">LAN</string>
+    <string name="lobby_create_room">Utwórz nowy pokój</string>
+    <string name="lobby_short_code_title">6-cyfrowy kod pokoju (SPAKE2)</string>
+    <string name="lobby_short_code_placeholder" translatable="false">000 000</string>
+    <string name="lobby_join_by_code">Dołącz kodem</string>
+    <string name="lobby_invite_link_title">Link zaproszenia (squad://...)</string>
+    <string name="lobby_invite_link_placeholder" translatable="false">squad://&lt;room&gt;#&lt;secret&gt;</string>
+    <string name="lobby_paste_and_join">Wklej i dołącz</string>
+    <string name="lobby_join">Dołącz</string>
+    <string name="lobby_saved_channels">Zapisane kanały</string>
+    <string name="lobby_save_link_btn">+ Zapisz link</string>
+    <string name="lobby_no_saved_channels">Brak zapisanych kanałów. Zapisz link zaproszenia, aby dołączać jednym kliknięciem.</string>
+    <string name="lobby_delete_channel">Usuń kanał</string>
+    <string name="lobby_save_channel_title">Zapisz kanał</string>
+    <string name="lobby_channel_name_label">Nazwa kanału</string>
+    <string name="lobby_invite_uri_label">URI zaproszenia (squad://...)</string>
+
+    <!-- Friends & QR -->
+    <string name="friends_my_code_title">Mój kod znajomego (X25519)</string>
+    <string name="friends_add_title">Dodaj znajomego</string>
+    <string name="friends_add_placeholder" translatable="false">sqf_...</string>
+    <string name="friends_add_btn">Dodaj</string>
+    <string name="friends_empty">Brak znajomych. Wymień się kodami sqf_, aby dzwonić bezpośrednio.</string>
+    <string name="friends_call">Zadzwoń</string>
+    <string name="friends_remove">Usuń znajomego</string>
+    <string name="friends_in_room">W pokoju</string>
+    <string name="qr_title">Mój kod QR znajomego</string>
+    <string name="qr_subtitle">Zeskanuj aparatem telefonu, aby dodać mnie w SquadAir</string>
+    <string name="qr_failed">Nie udało się wygenerować kodu QR</string>
+    <string name="add_friend_id_label">ID znajomego</string>
+    <string name="add_friend_nick_label">Nazwa wyświetlana (opcjonalnie)</string>
+
+    <!-- LAN -->
+    <string name="lan_host_title">Hostuj lokalny pokój Wi-Fi</string>
+    <string name="lan_room_name_label">Nazwa pokoju (opcjonalnie)</string>
+    <string name="lan_room_name_placeholder">LAN: %1$s</string>
+    <string name="lan_password_label">Hasło (opcjonalnie)</string>
+    <string name="lan_password_short">Hasło</string>
+    <string name="lan_create_room">Utwórz pokój LAN</string>
+    <string name="lan_local_rooms_title">Lokalne pokoje Wi-Fi (UDP 3479)</string>
+    <string name="lan_scanning">Skanowanie sieci lokalnej w poszukiwaniu pokoi LAN SquadAir...</string>
+    <string name="lan_room_meta">Host: %1$s • %2$d/%3$d peerów</string>
+    <string name="lan_password_protected">Chroniony hasłem</string>
+    <string name="lan_password_modal_title">Wprowadź hasło LAN</string>
+    <string name="lan_password_modal_body">Pokój \"%1$s\" jest chroniony przez SPAKE2-LAN.</string>
+
+    <!-- Room -->
+    <string name="room_waiting_friends">Oczekiwanie na znajomych. Udostępnij 6-cyfrowy kod lub link zaproszenia powyżej.</string>
+    <string name="room_short_code_title">6-cyfrowy kod pokoju (SPAKE2)</string>
+    <string name="room_short_code_expires">Wygasa za %1$d s</string>
+    <string name="room_voice_connected">Połączono głosowo</string>
+    <string name="room_members_meta">%1$d w pokoju • E2EE</string>
+    <string name="room_short_code_btn">Kod 6-cyfrowy</string>
+    <string name="room_copy_invite_desc">Kopiuj link zaproszenia</string>
+    <string name="room_audio_route_desc">Wyjście audio</string>
+    <string name="room_you_suffix">%1$s (Ty)</string>
+    <string name="room_live_badge">LIVE</string>
+    <string name="room_watch_stream">Oglądaj stream</string>
+    <string name="room_stop_stream">Zatrzymaj</string>
+    <string name="room_toggle_mic_desc">Przełącz mikrofon</string>
+    <string name="room_mute">Wycisz</string>
+    <string name="room_unmute">Odcisz</string>
+    <string name="room_deafen_desc">Ogłusz</string>
+    <string name="room_chat_desc">Czat</string>
+    <string name="room_invite_friend_desc">Zaproś znajomego</string>
+    <string name="room_leave_desc">Opuść pokój</string>
+    <string name="room_invite_dialog_title">Zaproś znajomego do pokoju</string>
+    <string name="room_invite_dialog_hint">Dodaj znajomych w zakładce Znajomi w lobby, aby wysyłać szyfrowane zaproszenia X25519.</string>
+    <string name="room_invite_btn">Zaproś</string>
+    <string name="room_invited_btn">Wysłano</string>
+    <string name="room_status_muted">Wyciszony</string>
+    <string name="room_status_speaking">Mówi</string>
+    <string name="room_status_listening">Słucha</string>
+
+    <!-- Chat & Stream -->
+    <string name="chat_title">Czat pokoju i pliki Mini-Swarm</string>
+    <string name="chat_open_file_title">Otwórz %1$s</string>
+    <string name="chat_send_image_desc">Wyślij obraz</string>
+    <string name="chat_send_file_desc">Wyślij plik</string>
+    <string name="chat_input_placeholder">Napisz na czacie pokoju...</string>
+    <string name="chat_send_desc">Wyślij</string>
+    <string name="chat_download">Pobierz</string>
+    <string name="chat_open_share">Otwórz / Udostępnij</string>
+    <string name="chat_downloading_chunks">Pobieranie fragmentów %1$d/%2$d...</string>
+    <string name="stream_fullscreen_desc">Pełny ekran</string>
+    <string name="stream_close_desc">Zamknij stream</string>
+    <string name="stream_relay_notice">Głos i czat działają przez serwer Relay CGNAT. Do obrazu 1080p60 wymagane jest bezpośrednie P2P lub peer Mesh Relay.</string>
+    <string name="stream_volume_desc">Głośność streamu</string>
+
+    <!-- Settings & Updater -->
+    <string name="settings_title">Ustawienia głosu i profilu</string>
+    <string name="settings_change_avatar">Zmień awatar</string>
+    <string name="settings_nickname_label">Nick</string>
+    <string name="settings_my_friend_id">Moje ID znajomego X25519</string>
+    <string name="settings_share_friend_desc">Udostępnij link znajomego</string>
+    <string name="settings_language_label">Język aplikacji</string>
+    <string name="settings_language_system">Domyślny systemowy (%1$s)</string>
+    <string name="settings_server_label">Serwer Rendezvous</string>
+    <string name="settings_aec_title">Redukcja echa (AEC3)</string>
+    <string name="settings_aec_sub">Ogranicza sprzężenie z głośnika podczas rozmów głośnomówiących</string>
+    <string name="settings_aec_auto">Włączana automatycznie dla głośnika (przywraca poprzednie ustawienie po przełączeniu)</string>
+    <string name="settings_ns_title">Tłumienie szumów RNNoise</string>
+    <string name="settings_ns_sub">Redukcja szumów tła w czasie rzeczywistym napisana w czystym Rust</string>
+    <string name="settings_input_gain">Wzmocnienie wejścia: %1$d%%</string>
+    <string name="settings_vad_threshold">Próg bramki VAD: %1$d dB</string>
+    <string name="settings_battery_title">Działanie w tle i bateria</string>
+    <string name="settings_battery_unrestricted">Bez ograniczeń</string>
+    <string name="settings_battery_restricted">Z ograniczeniami (może usypiać w tle)</string>
+    <string name="settings_configure">Konfiguruj</string>
+    <string name="settings_updates_title">Aktualizacje aplikacji</string>
+    <string name="settings_version_label">Wersja %1$s</string>
+    <string name="settings_check_updates">Sprawdź aktualizacje</string>
+    <string name="settings_checking_updates">Sprawdzanie wydań na GitHub...</string>
+    <string name="settings_up_to_date">Aktualna (%1$s)</string>
+    <string name="settings_update_available">Dostępna aktualizacja %1$s</string>
+    <string name="settings_download_install">Pobierz i zainstaluj</string>
+    <string name="settings_downloading_pct">Pobieranie %1$s (%2$s)</string>
+    <string name="settings_uninstall_hint">Jeśli starsza kompilacja powoduje konflikt pakietów, odinstaluj starą aplikację i zainstaluj to wydanie.</string>
+    <string name="settings_install_update">Zainstaluj aktualizację</string>
+    <string name="settings_grant_install">Przyznaj SquadAir uprawnienia do instalacji, aby zastosować wersję %1$s</string>
+    <string name="settings_allow_install">Zezwól i zainstaluj</string>
+    <string name="settings_save_close">Zapisz i zamknij</string>
+    <string name="update_banner_available">Dostępny SquadAir %1$s</string>
+    <string name="update_banner_download">Pobierz</string>
+    <string name="update_banner_ready">%1$s gotowy do instalacji</string>
+    <string name="update_banner_failed">Błąd aktualizacji %1$s: %2$s</string>
+
+    <!-- Battery Dialog -->
+    <string name="battery_dialog_title">Praca w tle i niezawodność połączeń</string>
+    <string name="battery_status_unrestricted">Status: Bez ograniczeń</string>
+    <string name="battery_status_restricted">Status: Ograniczenie baterii</string>
+    <string name="battery_dialog_body">SquadAir utrzymuje bezpośrednie szyfrowane połączenie P2P po zminimalizowaniu, dzięki czemu znajomi widzą Cię online, a połączenia przychodzące dzwonią niezawodnie.</string>
+    <string name="battery_review_btn">Sprawdź wyjątek baterii</string>
+    <string name="battery_disable_btn">Wyłącz optymalizację baterii</string>
+    <string name="battery_open_system">Otwórz ustawienia baterii systemu</string>
+    <string name="battery_open_oem">Otwórz ustawienia tła %1$s</string>
+
+    <!-- Calls & Foreground Service -->
+    <string name="call_verified_friend">Zweryfikowany znajomy</string>
+    <string name="call_x25519">Połączenie X25519</string>
+    <string name="call_party_suffix"> • Zaproszenie do ekipy</string>
+    <string name="call_body_party">Zaprasza Cię do aktywnego pokoju głosowego SquadAir.</string>
+    <string name="call_body_direct">Przychodzące szyfrowane połączenie głosowe SquadAir.</string>
+    <string name="call_accept_join">Odbierz i dołącz</string>
+    <string name="call_accept">Odbierz</string>
+    <string name="call_decline">Odrzuć</string>
+    <string name="notif_call_invite_sub">Przychodzące zaproszenie do pokoju głosowego</string>
+    <string name="notif_call_direct_sub">Przychodzące szyfrowane połączenie głosowe</string>
+    <plurals name="notif_peers_count">
+        <item quantity="one">%1$d peer</item>
+        <item quantity="few">%1$d peery</item>
+        <item quantity="many">%1$d peerów</item>
+        <item quantity="other">%1$d peera</item>
+    </plurals>
+    <string name="fgs_connected_title">SquadAir • Połączono (%1$s)</string>
+    <string name="fgs_deafened">Ogłuszony</string>
+    <string name="fgs_mic_muted">Mikrofon wyciszony</string>
+    <string name="fgs_mic_live">Mikrofon aktywny</string>
+    <string name="fgs_mute_mic">Wycisz mikrofon</string>
+    <string name="fgs_unmute_mic">Odcisz mikrofon</string>
+    <string name="fgs_disconnect">Rozłącz</string>
+    <string name="fgs_channel_name">Aktywny pokój głosowy</string>
+    <string name="fgs_channel_desc">Utrzymuje szyfrowane połączenie głosowe P2P, gdy aplikacja działa w tle</string>
+</resources>

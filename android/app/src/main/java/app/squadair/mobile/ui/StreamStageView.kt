@@ -44,11 +44,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.squadair.mobile.R
 import app.squadair.mobile.core.SquadNativeBridge
 import app.squadair.mobile.ui.theme.SquadAirDangerRed
 import app.squadair.mobile.ui.theme.SquadAirPrimary
@@ -172,7 +174,7 @@ fun StreamStageView(
                     shape = RoundedCornerShape(4.dp),
                 ) {
                     Text(
-                        text = "LIVE",
+                        text = stringResource(R.string.room_live_badge),
                         color = Color.Black,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -202,7 +204,7 @@ fun StreamStageView(
                 ) {
                     Icon(
                         imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = "Toggle fullscreen",
+                        contentDescription = stringResource(R.string.stream_fullscreen_desc),
                         tint = SquadAirTextPrimary,
                     )
                 }
@@ -212,7 +214,7 @@ fun StreamStageView(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close stream",
+                        contentDescription = stringResource(R.string.stream_close_desc),
                         tint = SquadAirTextPrimary,
                     )
                 }
@@ -237,7 +239,7 @@ fun StreamStageView(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Voice & Chat active via CGNAT Server Relay. Direct P2P or Mesh Relay peer is required for 1080p60 video.",
+                            text = stringResource(R.string.stream_relay_notice),
                             color = SquadAirTextPrimary,
                             fontSize = 12.sp,
                         )
@@ -260,7 +262,7 @@ fun StreamStageView(
                     ) {
                         Icon(
                             imageVector = Icons.Default.VolumeUp,
-                            contentDescription = "Stream volume",
+                            contentDescription = stringResource(R.string.stream_volume_desc),
                             tint = SquadAirPrimary,
                             modifier = Modifier.size(18.dp),
                         )

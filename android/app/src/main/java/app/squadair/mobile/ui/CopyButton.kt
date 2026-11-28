@@ -35,8 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import app.squadair.mobile.R
 import app.squadair.mobile.ui.theme.SquadAirOnPrimary
 import app.squadair.mobile.ui.theme.SquadAirPrimary
 import app.squadair.mobile.ui.theme.SquadAirSpeakingGreen
@@ -46,8 +48,8 @@ import kotlinx.coroutines.delay
 fun AnimatedCopyButton(
     textToCopy: String,
     modifier: Modifier = Modifier,
-    label: String = "Copy Code",
-    copiedLabel: String = "Copied!",
+    label: String = stringResource(R.string.common_copy_code),
+    copiedLabel: String = stringResource(R.string.common_copied),
     tonal: Boolean = true,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -181,7 +183,7 @@ fun AnimatedCopyIconButton(
         ) { isCopied ->
             Icon(
                 imageVector = if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                contentDescription = if (isCopied) "Copied!" else contentDescription,
+                contentDescription = if (isCopied) stringResource(R.string.common_copied) else contentDescription,
                 tint = tint,
             )
         }

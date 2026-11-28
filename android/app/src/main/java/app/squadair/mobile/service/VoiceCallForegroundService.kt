@@ -19,11 +19,16 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.squadair.mobile.MainActivity
 import app.squadair.mobile.R
+import app.squadair.mobile.core.LocaleHelper
 import app.squadair.mobile.core.SquadSessionRepository
 
 class VoiceCallForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,13 +94,13 @@ class VoiceCallForegroundService : Service() {
         val repo = SquadSessionRepository.getInstance(this)
         val state = repo.uiState.value
         val peerCount = state.peers.size
-        val peerLabel = if (peerCount == 1) "1 peer" else "$peerCount peers"
-        val title = "SquadAir • Connected ($peerLabel)"
+        val peerLabel = resources.getQuantityString(R.plurals.notif_peers_count, peerCount, peerCount)
+        val title = getString(R.string.fgs_connected_title, peerLabel)
 
         val micStatus = when {
-            state.profile.deafened -> "Deafened"
-            state.profile.micMuted -> "Mic Muted"
-            else -> "Mic Live"
+            state.profile.deafened -> getString(R.string.fgs_deafened)
+            state.profile.micMuted -> getString(R.string.fgs_mic_muted)
+            else -> getString(R.string.fgs_mic_live)
         }
         val avgRtt = state.peers
             .map { it.rttMs.toInt() }
@@ -128,7 +133,11 @@ class VoiceCallForegroundService : Service() {
             muteIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val muteLabel = if (state.profile.micMuted) "Unmute Mic" else "Mute Mic"
+        val muteLabel = if (state.profile.micMuted) {
+            getString(R.string.fgs_unmute_mic)
+        } else {
+            getString(R.string.fgs_mute_mic)
+        }
 
         val disconnectIntent = Intent(this, VoiceCallForegroundService::class.java).apply {
             action = ACTION_DISCONNECT
@@ -150,7 +159,7 @@ class VoiceCallForegroundService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(0, muteLabel, mutePending)
-            .addAction(0, "Disconnect", disconnectPending)
+            .addAction(0, getString(R.string.fgs_disconnect), disconnectPending)
             .build()
     }
 
@@ -158,10 +167,10 @@ class VoiceCallForegroundService : Service() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Active Voice Room",
+            getString(R.string.fgs_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps encrypted P2P voice active while the app is in background"
+            description = getString(R.string.fgs_channel_desc)
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)

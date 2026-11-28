@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.squadair.mobile.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +109,7 @@ fun RoomScreen(
 
     var shortCodeDialogOpen by remember { mutableStateOf(false) }
     var inviteFriendDialogOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var expandedPeerUuid by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -118,6 +122,7 @@ fun RoomScreen(
                     repository.generateShortCode()
                     shortCodeDialogOpen = true
                 },
+                onOpenSettings = { settingsOpen = true },
             )
         },
         bottomBar = {
@@ -167,7 +172,7 @@ fun RoomScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { repository.dismissBanner() }) {
-                            Text("OK", color = SquadAirPrimary)
+                            Text(stringResource(R.string.common_ok), color = SquadAirPrimary)
                         }
                     }
                 }
@@ -209,7 +214,7 @@ fun RoomScreen(
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
-                                text = "Waiting for friends to join. Share the 6-digit code or invite link above.",
+                                text = stringResource(R.string.room_waiting_friends),
                                 color = SquadAirTextMuted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(16.dp),
@@ -229,12 +234,21 @@ fun RoomScreen(
         )
     }
 
+    if (settingsOpen) {
+        SettingsSheet(
+            profile = state.profile,
+            selfAvatarRgba = state.peerAvatarsRgba[state.profile.clientUuidHex],
+            repository = repository,
+            onDismiss = { settingsOpen = false },
+        )
+    }
+
     if (shortCodeDialogOpen && state.activeShortCode != null) {
         val formatted = state.activeShortCode.chunked(3).joinToString(" ")
         AlertDialog(
             onDismissRequest = { shortCodeDialogOpen = false },
             containerColor = SquadAirSurfaceCard,
-            title = { Text("6-Digit Room Code (SPAKE2)", color = SquadAirTextPrimary) },
+            title = { Text(stringResource(R.string.room_short_code_title), color = SquadAirTextPrimary) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -249,7 +263,7 @@ fun RoomScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Expires in ${state.shortCodeSecondsRemaining}s",
+                        text = stringResource(R.string.room_short_code_expires, state.shortCodeSecondsRemaining),
                         color = SquadAirTextMuted,
                         fontSize = 13.sp,
                     )
@@ -258,13 +272,13 @@ fun RoomScreen(
             confirmButton = {
                 AnimatedCopyButton(
                     textToCopy = state.activeShortCode,
-                    label = "Copy Code",
+                    label = stringResource(R.string.common_copy_code),
                     tonal = false,
                 )
             },
             dismissButton = {
                 TextButton(onClick = { shortCodeDialogOpen = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.common_close))
                 }
             },
         )
@@ -284,6 +298,7 @@ private fun RoomTopBar(
     state: SquadUiState,
     repository: SquadSessionRepository,
     onShowShortCode: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var routeMenuOpen by remember { mutableStateOf(false) }
 
@@ -304,24 +319,24 @@ private fun RoomTopBar(
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Voice Connected",
+                    text = stringResource(R.string.room_voice_connected),
                     color = SquadAirTextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${state.peers.size + 1} in room • E2EE",
+                    text = stringResource(R.string.room_members_meta, state.peers.size + 1),
                     color = SquadAirTextMuted,
                     fontSize = 11.sp,
                 )
             }
 
             IconButton(onClick = onShowShortCode) {
-                Icon(Icons.Default.Key, contentDescription = "6-Digit Code", tint = SquadAirPrimary)
+                Icon(Icons.Default.Key, contentDescription = stringResource(R.string.room_short_code_btn), tint = SquadAirPrimary)
             }
             AnimatedCopyIconButton(
                 textToCopy = state.activeInviteUri,
-                contentDescription = "Copy Invite Link",
+                contentDescription = stringResource(R.string.room_copy_invite_desc),
             )
             Box {
                 val routeIcon = when (state.audioRoute) {
@@ -331,7 +346,7 @@ private fun RoomTopBar(
                     AudioRoute.SPEAKER -> Icons.Default.VolumeUp
                 }
                 IconButton(onClick = { routeMenuOpen = true }) {
-                    Icon(routeIcon, contentDescription = "Audio Route", tint = SquadAirPrimary)
+                    Icon(routeIcon, contentDescription = stringResource(R.string.room_audio_route_desc), tint = SquadAirPrimary)
                 }
                 DropdownMenu(
                     expanded = routeMenuOpen,
@@ -353,6 +368,9 @@ private fun RoomTopBar(
                         )
                     }
                 }
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.common_settings), tint = SquadAirPrimary)
             }
         }
     }
@@ -380,17 +398,17 @@ private fun SelfVoiceCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${state.profile.nickname} (You)",
+                    text = stringResource(R.string.room_you_suffix, state.profile.nickname),
                     color = SquadAirTextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = when {
-                        state.profile.deafened -> "Deafened"
-                        state.profile.micMuted -> "Microphone muted"
-                        speaking -> "Speaking • Jitter ${telemetry.jitterTargetMs} ms"
-                        else -> "Mic ready • Route: ${state.audioRoute.label}"
+                        state.profile.deafened -> stringResource(R.string.fgs_deafened)
+                        state.profile.micMuted -> stringResource(R.string.room_status_muted)
+                        speaking -> "${stringResource(R.string.room_status_speaking)} • ${telemetry.jitterTargetMs} ms"
+                        else -> "${stringResource(R.string.room_status_listening)} • ${state.audioRoute.label}"
                     },
                     color = if (speaking) SquadAirSpeakingGreen else SquadAirTextMuted,
                     fontSize = 12.sp,
@@ -456,7 +474,7 @@ private fun PeerCard(
                             shape = RoundedCornerShape(6.dp),
                         ) {
                             Text(
-                                text = "LIVE • ${info.height}p${info.fps}",
+                                text = "${stringResource(R.string.room_live_badge)} • ${info.height}p${info.fps}",
                                 color = SquadAirDangerRed,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -474,7 +492,14 @@ private fun PeerCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isWatching) "Stop" else "Watch Stream", fontSize = 12.sp)
+                            Text(
+                                if (isWatching) {
+                                    stringResource(R.string.room_stop_stream)
+                                } else {
+                                    stringResource(R.string.room_watch_stream)
+                                },
+                                fontSize = 12.sp,
+                            )
                         }
                     }
                 }
@@ -553,16 +578,22 @@ private fun RoomBottomBar(
                 ) {
                     Icon(
                         imageVector = if (state.profile.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = "Toggle mic",
+                        contentDescription = stringResource(R.string.room_toggle_mic_desc),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (state.profile.micMuted) "Unmute" else "Mute")
+                    Text(
+                        if (state.profile.micMuted) {
+                            stringResource(R.string.room_unmute)
+                        } else {
+                            stringResource(R.string.room_mute)
+                        },
+                    )
                 }
 
                 IconButton(onClick = { repository.toggleDeafen() }) {
                     Icon(
                         imageVector = if (state.profile.deafened) Icons.Default.HeadsetOff else Icons.Default.Headset,
-                        contentDescription = "Deafen",
+                        contentDescription = stringResource(R.string.room_deafen_desc),
                         tint = if (state.profile.deafened) SquadAirDangerRed else SquadAirTextPrimary,
                     )
                 }
@@ -579,7 +610,7 @@ private fun RoomBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Chat,
-                            contentDescription = "Chat",
+                            contentDescription = stringResource(R.string.room_chat_desc),
                             tint = SquadAirTextPrimary,
                         )
                     }
@@ -588,7 +619,7 @@ private fun RoomBottomBar(
                 IconButton(onClick = onInviteFriend) {
                     Icon(
                         imageVector = Icons.Default.PersonAdd,
-                        contentDescription = "Invite Friend",
+                        contentDescription = stringResource(R.string.room_invite_friend_desc),
                         tint = SquadAirPrimary,
                     )
                 }
@@ -601,7 +632,7 @@ private fun RoomBottomBar(
                     ),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Icon(Icons.Default.CallEnd, contentDescription = "Leave room")
+                    Icon(Icons.Default.CallEnd, contentDescription = stringResource(R.string.room_leave_desc))
                 }
             }
         }
@@ -617,11 +648,11 @@ private fun InviteFriendDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SquadAirSurfaceCard,
-        title = { Text("Invite Friend to Room", color = SquadAirTextPrimary) },
+        title = { Text(stringResource(R.string.room_invite_dialog_title), color = SquadAirTextPrimary) },
         text = {
             if (state.friends.isEmpty()) {
                 Text(
-                    text = "Add friends in the Lobby Friends tab to send encrypted X25519 invites.",
+                    text = stringResource(R.string.room_invite_dialog_hint),
                     color = SquadAirTextMuted,
                     fontSize = 13.sp,
                 )
@@ -636,7 +667,11 @@ private fun InviteFriendDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(friend.nickname, color = SquadAirTextPrimary, fontSize = 14.sp)
                                 Text(
-                                    text = if (friend.online) "Online" else "Offline",
+                                    text = if (friend.online) {
+                                        stringResource(R.string.common_online)
+                                    } else {
+                                        stringResource(R.string.common_offline)
+                                    },
                                     color = if (friend.online) SquadAirSpeakingGreen else SquadAirTextMuted,
                                     fontSize = 11.sp,
                                 )
@@ -645,7 +680,13 @@ private fun InviteFriendDialog(
                                 onClick = { repository.callOrInviteFriend(friend.pubKeyHex) },
                                 enabled = friend.online && !invited,
                             ) {
-                                Text(if (invited) "Sent" else "Invite")
+                                Text(
+                                    if (invited) {
+                                        stringResource(R.string.room_invited_btn)
+                                    } else {
+                                        stringResource(R.string.room_invite_btn)
+                                    },
+                                )
                             }
                         }
                     }
@@ -654,7 +695,7 @@ private fun InviteFriendDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )
