@@ -1,12 +1,14 @@
 pub mod avatar;
 pub mod chat;
 pub mod components;
+pub mod context_menu;
 pub mod copy_flash;
 pub mod icons;
 pub mod incoming_call;
 pub mod lobby;
 pub mod overlay;
 pub mod overlay_platform;
+pub mod qr_modal;
 pub mod room;
 pub mod settings;
 pub mod share_modal;
@@ -19,14 +21,17 @@ use crate::config::{
     matching_rendezvous_preset, AppConfig, CUSTOM_RENDEZVOUS_OPTION, DEFAULT_RENDEZVOUS_SERVER,
 };
 use crate::crypto_identity::{
-    format_friend_code, load_friends, parse_friend_code, save_friends, FriendContact,
+    format_friend_code, format_friend_share_url, load_friends, parse_friend_code, save_friends,
+    FriendContact,
 };
 use crate::hotkeys::{is_supported_hotkey_name, request_macos_permissions, HotkeyController};
+use crate::i18n::{I18n, LanguageOption};
 use crate::net::{
     downloads_root_dir, spawn_mesh_worker, ChatContentUi, ChatItemUi, DecodedVideoFrame,
     DiscoveredLanRoom, FriendPresenceUi, IncomingFriendCallUi, MeshCommand, MeshEvent,
     PeerUiSnapshot,
 };
+use crate::single_instance::{restore_and_focus_raw_window, SingleInstanceGuard};
 use crate::tray::{release_os_memory, SystemTray, TrayAction};
 use crate::ui::avatar::{
     hash_to_hex, hex_to_hash, load_cached_avatar_jpeg, process_custom_avatar_image,
@@ -55,7 +60,7 @@ use iced::{
     keyboard, mouse, stream,
     widget::{
         button, column, container, horizontal_space, image as iced_image, row, scrollable, stack,
-        text, text_editor, tooltip::Position,
+        text, tooltip::Position,
     },
     Background, Border, Color, ContentFit, Element, Length, Point, Size, Subscription, Task, Theme,
 };
@@ -109,6 +114,8 @@ pub enum HotkeySlot {
 pub enum Message {
     MeshEventsPending,
     TrayEventsPending,
+    ExternalActivationPending,
+    WindowFrontApplied,
     VideoFrameReady,
     AudioStateChanged,
     ClearCopiedFlash,
@@ -164,8 +171,8 @@ pub enum Message {
     },
     ClipboardProcessed(Option<ClipboardPayload>),
     CopyChatText(u64, String),
-    ChatEditorAction((ClientUuid, u64), text_editor::Action),
-    CopySelectedChatText,
+    OpenChatLink(String),
+    CopyChatLink(String),
     CopyImageToClipboard([u8; 16]),
     ImageCopiedToClipboard {
         blob_id: [u8; 16],
@@ -228,6 +235,9 @@ pub enum Message {
     #[cfg(not(feature = "managed_updates"))]
     UpdateInstallFinished(Result<String, String>),
     CopyMyFriendId,
+    CopyFriendShareUrl,
+    OpenFriendQrModal,
+    CloseFriendQrModal,
     OpenAddFriendModal,
     CloseAddFriendModal,
     AddFriendCodeChanged(String),
@@ -250,11 +260,13 @@ pub enum Message {
     ToggleLanJoinPasswordVisible,
     ConfirmJoinLockedLanRoom,
     CloseLanPasswordModal,
+    LanguageSelected(LanguageOption),
 }
 
 struct UiSyncState {
     mesh_notify: Arc<Notify>,
     tray_notify: Arc<Notify>,
+    activate_notify: Arc<Notify>,
     video_notify: Arc<Notify>,
     audio_ui_notify: Arc<Notify>,
     audio: AudioEngineHandle,
@@ -301,6 +313,9 @@ impl Recipe for AppWorkerRecipe {
                     }
                     _ = sync.tray_notify.notified() => {
                         let _ = output.send(Message::TrayEventsPending).await;
+                    }
+                    _ = sync.activate_notify.notified() => {
+                        let _ = output.send(Message::ExternalActivationPending).await;
                     }
                     _ = sync.video_notify.notified(), if sync.watching_video.load(Ordering::Acquire) => {
                         let _ = output.send(Message::VideoFrameReady).await;
@@ -373,8 +388,6 @@ pub struct SquadApp {
     pub local_peer_id: PeerId,
     pub peers: Vec<PeerUiSnapshot>,
     pub chat_messages: Vec<ChatItemUi>,
-    pub chat_text_editors: HashMap<(ClientUuid, u64), text_editor::Content>,
-    pub active_chat_selection: Option<String>,
     pub image_handles: HashMap<[u8; 16], iced_image::Handle>,
     pub inline_image_bytes: HashMap<[u8; 16], (String, Vec<u8>)>,
     pub copy_flash: CopyFlashState,
@@ -427,6 +440,7 @@ pub struct SquadApp {
     pub friends: Vec<FriendContact>,
     pub friend_presences: HashMap<[u8; 32], FriendPresenceUi>,
     pub add_friend_modal_open: bool,
+    pub friend_qr_modal_open: bool,
     pub add_friend_code_input: String,
     pub add_friend_nick_input: String,
     pub add_friend_error: Option<String>,
@@ -437,10 +451,33 @@ pub struct SquadApp {
     pub short_code_joining: bool,
     pub active_short_code: Option<(u32, std::time::Instant)>,
     pub rendezvous_custom_mode: bool,
+    pub i18n: I18n,
+    instance_guard: SingleInstanceGuard,
     ui_sync: Arc<UiSyncState>,
 }
 
 impl SquadApp {
+    pub fn t(&self, key: &str) -> String {
+        self.i18n.t(key)
+    }
+
+    pub fn tf(&self, key: &str, args: &[(&str, fluent_bundle::FluentValue<'_>)]) -> String {
+        self.i18n.tf(key, args)
+    }
+
+    pub fn t_count(&self, key: &str, count: usize) -> String {
+        self.i18n.t_count(key, count)
+    }
+
+    pub fn context_menu_labels(&self) -> context_menu::ContextMenuLabels {
+        context_menu::ContextMenuLabels {
+            cut: self.t("ctx-cut"),
+            copy: self.t("ctx-copy"),
+            paste: self.t("ctx-paste"),
+            select_all: self.t("ctx-select-all"),
+        }
+    }
+
     pub(crate) fn has_relayed_peer(&self) -> bool {
         self.peers
             .iter()
@@ -455,7 +492,10 @@ impl SquadApp {
                 .any(|p| p.pub_key.as_ref() == Some(pub_key))
     }
 
-    pub fn new() -> (Self, Task<Message>) {
+    pub fn new(
+        instance_guard: SingleInstanceGuard,
+        initial_uri: Option<String>,
+    ) -> (Self, Task<Message>) {
         let config = AppConfig::load_or_create();
         let friends = load_friends();
         let (audio_out_tx, audio_out_rx) = mpsc::channel(256);
@@ -479,8 +519,10 @@ impl SquadApp {
 
         let mesh_notify = Arc::new(Notify::new());
         let tray_notify = Arc::new(Notify::new());
+        let activate_notify = Arc::new(Notify::new());
         let video_notify = Arc::new(Notify::new());
         let audio_ui_notify = Arc::new(Notify::new());
+        instance_guard.attach_notify(Arc::clone(&activate_notify));
 
         let video_frame_slot = Arc::new(Mutex::new(None));
         let (mesh_tx, mesh_rx) = spawn_mesh_worker(
@@ -498,10 +540,12 @@ impl SquadApp {
             audio.clone(),
             Arc::clone(&audio_ui_notify),
         );
-        let tray = SystemTray::new(Arc::clone(&tray_notify));
+        let i18n = I18n::new(config.language.as_deref());
+        let tray = SystemTray::new(Arc::clone(&tray_notify), &i18n);
         let ui_sync = Arc::new(UiSyncState {
             mesh_notify,
             tray_notify,
+            activate_notify,
             video_notify,
             audio_ui_notify,
             audio: audio.clone(),
@@ -512,6 +556,16 @@ impl SquadApp {
             watching_video: AtomicBool::new(false),
         });
         let mut config_mut = config;
+        #[cfg(target_os = "macos")]
+        if !config_mut.macos_permissions_prompted {
+            if !crate::hotkeys::is_macos_accessibility_trusted()
+                || !crate::hotkeys::is_macos_input_monitoring_trusted()
+            {
+                request_macos_permissions();
+            }
+            config_mut.macos_permissions_prompted = true;
+            let _ = config_mut.save();
+        }
         let avatars = AvatarCache::new();
         if let Some(ref hex_hash) = config_mut.custom_avatar_hash {
             if let Some(hash) = hex_to_hash(hex_hash) {
@@ -551,8 +605,6 @@ impl SquadApp {
             local_peer_id: 0,
             peers: Vec::new(),
             chat_messages: Vec::new(),
-            chat_text_editors: HashMap::new(),
-            active_chat_selection: None,
             image_handles: HashMap::new(),
             inline_image_bytes: HashMap::new(),
             copy_flash: CopyFlashState::default(),
@@ -561,6 +613,7 @@ impl SquadApp {
             status_banner: None,
             input_devices: list_input_devices(),
             output_devices: list_output_devices(),
+            i18n,
             video_frame_slot,
             share_modal_open: false,
             share_tab: ShareSourceTab::Monitors,
@@ -605,6 +658,7 @@ impl SquadApp {
             friends,
             friend_presences: HashMap::new(),
             add_friend_modal_open: false,
+            friend_qr_modal_open: false,
             add_friend_code_input: String::new(),
             add_friend_nick_input: String::new(),
             add_friend_error: None,
@@ -615,12 +669,20 @@ impl SquadApp {
             short_code_joining: false,
             active_short_code: None,
             rendezvous_custom_mode,
+            instance_guard,
             ui_sync,
         };
+        let mut app = app;
         app.sync_presence_to_mesh();
 
+        let mut startup_tasks = vec![open_main_task.map(Message::WindowOpened)];
+        if let Some(uri) = initial_uri {
+            let link_task = app.handle_activation_uri(&uri);
+            startup_tasks.push(link_task);
+        }
+
         #[cfg(not(feature = "managed_updates"))]
-        let startup_task = {
+        {
             let update_task = Task::perform(
                 async {
                     tokio::task::spawn_blocking(crate::updater::check_latest_release)
@@ -630,23 +692,23 @@ impl SquadApp {
                 },
                 Message::UpdateCheckCompleted,
             );
-            Task::batch([open_main_task.map(Message::WindowOpened), update_task])
-        };
+            startup_tasks.push(update_task);
+        }
 
-        #[cfg(feature = "managed_updates")]
-        let startup_task = open_main_task.map(Message::WindowOpened);
-
-        (app, startup_task)
+        (app, Task::batch(startup_tasks))
     }
 
     pub fn title(&self, window_id: iced::window::Id) -> String {
         if Some(window_id) == self.overlay_window_id {
-            return overlay_window_title_for_platform(cfg!(target_os = "windows")).to_string();
+            if cfg!(target_os = "windows") {
+                return overlay_window_title_for_platform(true).to_string();
+            }
+            return self.t("window-overlay-title");
         }
         match self.screen {
             Screen::Lobby => "SquadAir".to_string(),
-            Screen::Room => "SquadAir — Voice Room".to_string(),
-            Screen::Settings => "SquadAir — Settings".to_string(),
+            Screen::Room => self.t("window-room-title"),
+            Screen::Settings => self.t("window-settings-title"),
         }
     }
 
@@ -713,6 +775,26 @@ impl SquadApp {
                 }
                 Some(TrayAction::ToggleMute) | None => Task::none(),
             },
+            Message::ExternalActivationPending => {
+                let mut tasks = Vec::new();
+                while let Some(maybe_uri) = self.instance_guard.poll_activation() {
+                    if self.is_in_tray {
+                        tasks.extend(self.restore_from_tray());
+                    } else if let Some(id) = self.main_window_id {
+                        tasks.push(iced::window::minimize(id, false));
+                        tasks.push(iced::window::gain_focus(id));
+                        tasks.push(iced::window::run_with_handle(id, |handle| {
+                            restore_and_focus_raw_window(handle.as_raw());
+                            Message::WindowFrontApplied
+                        }));
+                    }
+                    if let Some(uri) = maybe_uri {
+                        tasks.push(self.handle_activation_uri(&uri));
+                    }
+                }
+                Task::batch(tasks)
+            }
+            Message::WindowFrontApplied => Task::none(),
             Message::VideoFrameReady => {
                 if self.watched_peer_id.is_some() || self.local_stream_preview {
                     if let Ok(mut slot) = self.video_frame_slot.try_lock() {
@@ -791,8 +873,6 @@ impl SquadApp {
                         MeshEvent::LeftRoom => {
                             self.peers.clear();
                             self.chat_messages.clear();
-                            self.chat_text_editors.clear();
-                            self.active_chat_selection = None;
                             self.image_handles.clear();
                             self.inline_image_bytes.clear();
                             self.copy_flash.clear_room_flashes();
@@ -867,14 +947,6 @@ impl SquadApp {
                                     && existing.msg_id == item.msg_id
                             });
                             if !already {
-                                if !self.is_in_tray {
-                                    if let ChatContentUi::Text(ref body_text) = item.content {
-                                        self.chat_text_editors.insert(
-                                            (item.sender_uuid, item.msg_id),
-                                            text_editor::Content::with_text(body_text),
-                                        );
-                                    }
-                                }
                                 self.chat_messages.push(item);
                                 self.chat_messages
                                     .sort_by_key(|m| (m.timestamp_ms, m.msg_id));
@@ -882,8 +954,6 @@ impl SquadApp {
                                     let drop_n = self.chat_messages.len() - 30;
                                     let mut dropped_blobs = Vec::new();
                                     for dropped in self.chat_messages.drain(0..drop_n) {
-                                        self.chat_text_editors
-                                            .remove(&(dropped.sender_uuid, dropped.msg_id));
                                         if let ChatContentUi::InlineImage { blob_id, .. } =
                                             dropped.content
                                         {
@@ -1166,8 +1236,6 @@ impl SquadApp {
                 let _ = self.mesh_tx.try_send(MeshCommand::LeaveRoom);
                 self.peers.clear();
                 self.chat_messages.clear();
-                self.chat_text_editors.clear();
-                self.active_chat_selection = None;
                 self.image_handles.clear();
                 self.inline_image_bytes.clear();
                 self.copy_flash.clear_room_flashes();
@@ -1445,7 +1513,10 @@ impl SquadApp {
                         self.status_banner = None;
                     }
                     Err(e) => {
-                        self.status_banner = Some(format!("Invalid invite link to save: {e}"));
+                        self.status_banner = Some(self.tf(
+                            "err-invalid-save-link",
+                            &[("err", fluent_bundle::FluentValue::from(format!("{e}")))],
+                        ));
                     }
                 }
                 Task::none()
@@ -1483,7 +1554,7 @@ impl SquadApp {
             }
             Message::PickFileToSend => {
                 if self.has_relayed_peer() {
-                    self.status_banner = Some("Disabled on Relay — Voice & Chat only".to_string());
+                    self.status_banner = Some(self.t("common-relay-disabled"));
                     return Task::none();
                 }
                 Task::perform(
@@ -1498,7 +1569,7 @@ impl SquadApp {
             }
             Message::FilePicked(Some(path)) => {
                 if self.has_relayed_peer() {
-                    self.status_banner = Some("Disabled on Relay — Voice & Chat only".to_string());
+                    self.status_banner = Some(self.t("common-relay-disabled"));
                     return Task::none();
                 }
                 let _ = self.mesh_tx.try_send(MeshCommand::OfferFile { path });
@@ -1569,25 +1640,8 @@ impl SquadApp {
                     .mark_chat_msg_at(msg_id, std::time::Instant::now());
                 Task::batch([clipboard::write(text), schedule_copy_flash_tasks()])
             }
-            Message::ChatEditorAction(key, action) => {
-                if !action.is_edit() {
-                    let is_scroll = matches!(action, text_editor::Action::Scroll { .. });
-                    if let Some(editor) = self.chat_text_editors.get_mut(&key) {
-                        editor.perform(action);
-                        if !is_scroll {
-                            self.active_chat_selection = editor.selection();
-                        }
-                    }
-                }
-                Task::none()
-            }
-            Message::CopySelectedChatText => {
-                if let Some(sel) = self.active_chat_selection.clone().filter(|s| !s.is_empty()) {
-                    clipboard::write(sel)
-                } else {
-                    Task::none()
-                }
-            }
+            Message::OpenChatLink(url) => self.handle_activation_uri(&url),
+            Message::CopyChatLink(url) => clipboard::write(url),
             Message::CopyImageToClipboard(blob_id) => {
                 if let Some((_, raw)) = self.inline_image_bytes.get(&blob_id).cloned() {
                     return Task::perform(
@@ -1660,6 +1714,7 @@ impl SquadApp {
             Message::EscapePressed => {
                 self.lightbox_blob_id = None;
                 self.share_modal_open = false;
+                self.friend_qr_modal_open = false;
                 self.add_friend_modal_open = false;
                 self.invite_friends_modal_open = false;
                 self.clear_lan_password_modal(true);
@@ -1904,6 +1959,7 @@ impl SquadApp {
                     self.is_in_tray = true;
                     self.main_window_id = None;
                     self.share_modal_open = false;
+                    self.friend_qr_modal_open = false;
                     self.add_friend_modal_open = false;
                     self.invite_friends_modal_open = false;
                     self.clear_lan_password_modal(true);
@@ -1919,9 +1975,6 @@ impl SquadApp {
                     self.inline_image_bytes.shrink_to_fit();
                     self.capture_targets.clear();
                     self.capture_targets.shrink_to_fit();
-                    self.chat_text_editors.clear();
-                    self.chat_text_editors.shrink_to_fit();
-                    self.active_chat_selection = None;
                     if self.overlay_window_id.is_none() {
                         self.avatars.clear_memory_cache();
                     }
@@ -2043,13 +2096,13 @@ impl SquadApp {
             #[cfg(not(feature = "managed_updates"))]
             Message::CheckForUpdatesManual => {
                 self.update_manual_check = true;
-                self.update_status_text = Some("Checking GitHub Releases...".to_string());
+                self.update_status_text = Some(self.t("update-checking"));
                 Task::perform(
                     async {
                         tokio::task::spawn_blocking(crate::updater::check_latest_release)
                             .await
-                            .map_err(|e| format!("Update check failed: {e}"))
-                            .and_then(|res| res)
+                            .map_err(|e| format!("{e}"))
+                            .and_then(|res| res.map_err(|e| e.to_string()))
                     },
                     Message::UpdateCheckCompleted,
                 )
@@ -2118,15 +2171,14 @@ impl SquadApp {
                 if !self.update_in_progress {
                     if let Some(info) = self.available_update.clone() {
                         self.update_in_progress = true;
-                        self.update_status_text =
-                            Some("Downloading installer & verifying SHA-256...".to_string());
+                        self.update_status_text = Some(self.t("update-installer-status"));
                         return Task::perform(
                             async move {
                                 tokio::task::spawn_blocking(move || {
                                     crate::updater::download_verify_and_launch(info)
                                 })
                                 .await
-                                .map_err(|e| format!("Update installer task failed: {e}"))
+                                .map_err(|e| format!("{e}"))
                                 .and_then(|res| res)
                             },
                             Message::UpdateInstallFinished,
@@ -2156,6 +2208,19 @@ impl SquadApp {
                     format_friend_code(&self.config.identity_pub_key(), &self.config.nickname);
                 Task::batch([clipboard::write(code), schedule_copy_flash_tasks()])
             }
+            Message::CopyFriendShareUrl => {
+                let url =
+                    format_friend_share_url(&self.config.identity_pub_key(), &self.config.nickname);
+                clipboard::write(url)
+            }
+            Message::OpenFriendQrModal => {
+                self.friend_qr_modal_open = true;
+                Task::none()
+            }
+            Message::CloseFriendQrModal => {
+                self.friend_qr_modal_open = false;
+                Task::none()
+            }
             Message::OpenAddFriendModal => {
                 self.add_friend_modal_open = true;
                 self.add_friend_error = None;
@@ -2180,8 +2245,7 @@ impl SquadApp {
                 match parse_friend_code(&self.add_friend_code_input) {
                     Ok((pub_key, code_nick)) => {
                         if pub_key == self.config.identity_pub_key() {
-                            self.add_friend_error =
-                                Some("Cannot add your own Friend ID".to_string());
+                            self.add_friend_error = Some(self.t("add-friend-self-err"));
                             return Task::none();
                         }
                         let explicit = squad_proto::sanitize_display_str(
@@ -2201,7 +2265,7 @@ impl SquadApp {
                         } else if !from_code.is_empty() {
                             from_code
                         } else {
-                            "Friend".to_string()
+                            self.t("fallback-friend-name")
                         };
                         if let Some(existing) =
                             self.friends.iter_mut().find(|f| f.pub_key == pub_key)
@@ -2244,7 +2308,7 @@ impl SquadApp {
                 let _ = self.mesh_tx.try_send(MeshCommand::CallOrInviteFriend {
                     target_pub_key: pub_key,
                 });
-                self.status_banner = Some("Calling friend...".to_string());
+                self.status_banner = Some(self.t("status-calling-friend"));
                 Task::none()
             }
             Message::OpenInviteFriendsModal => {
@@ -2282,7 +2346,7 @@ impl SquadApp {
                             squad_proto::MAX_NICKNAME_LEN,
                         );
                         let final_nick = if nick.is_empty() {
-                            "Friend".to_string()
+                            self.t("fallback-friend-name")
                         } else {
                             nick
                         };
@@ -2318,7 +2382,7 @@ impl SquadApp {
                 if self.short_code_joining {
                     return Task::none();
                 }
-                match parse_short_code_input(&self.short_code_input) {
+                match parse_short_code_input(&self.short_code_input, &self.i18n) {
                     Ok(code) => {
                         self.short_code_joining = true;
                         self.status_banner = None;
@@ -2375,7 +2439,7 @@ impl SquadApp {
                 if let Some(room) = self.lan_password_modal_room.clone() {
                     let clean_pw = self.lan_join_password_input.trim().to_string();
                     if clean_pw.is_empty() {
-                        self.lan_join_password_error = Some("Enter room password".to_string());
+                        self.lan_join_password_error = Some(self.t("lan-pw-empty-err"));
                         return Task::none();
                     }
                     if clean_pw.len() > squad_proto::MAX_LAN_PASSWORD_LEN {
@@ -2398,6 +2462,13 @@ impl SquadApp {
             }
             Message::CloseLanPasswordModal => {
                 self.clear_lan_password_modal(true);
+                Task::none()
+            }
+            Message::LanguageSelected(opt) => {
+                self.config.language = opt.code;
+                self.i18n.set_language(self.config.language.as_deref());
+                self.tray.update_labels(&self.i18n);
+                let _ = self.config.save();
                 Task::none()
             }
         }
@@ -2436,7 +2507,7 @@ impl SquadApp {
                     .image_progress_at(blob_id, std::time::Instant::now());
                 stack![
                     base,
-                    view_image_lightbox(blob_id, title, handle.clone(), copy_progress)
+                    view_image_lightbox(self, blob_id, title, handle.clone(), copy_progress)
                 ]
                 .into()
             } else {
@@ -2444,6 +2515,8 @@ impl SquadApp {
             }
         } else if let Some(ref lan_room) = self.lan_password_modal_room {
             stack![base, incoming_call::view_lan_password_modal(self, lan_room)].into()
+        } else if self.friend_qr_modal_open {
+            stack![base, qr_modal::view_friend_qr_modal(self)].into()
         } else if self.add_friend_modal_open {
             stack![base, incoming_call::view_add_friend_modal(self)].into()
         } else if self.invite_friends_modal_open {
@@ -2457,6 +2530,7 @@ impl SquadApp {
                     let modal: Element<'_, Message> = stack![
                         base,
                         view_update_modal(
+                            self,
                             info,
                             self.update_in_progress,
                             self.update_status_text.as_deref()
@@ -2514,6 +2588,30 @@ impl SquadApp {
         }
     }
 
+    fn handle_activation_uri(&mut self, url: &str) -> Task<Message> {
+        match squad_core::chat_links::classify_chat_link(url) {
+            Some(squad_core::chat_links::ChatLinkKind::WebUrl) => {
+                open_external_url(url);
+                Task::none()
+            }
+            Some(squad_core::chat_links::ChatLinkKind::SquadInvite) => self.try_join_uri(url),
+            Some(squad_core::chat_links::ChatLinkKind::FriendAddLink) => {
+                if let Ok((pub_key, maybe_nick)) = parse_friend_code(url) {
+                    self.add_friend_code_input = format_friend_code(&pub_key, "");
+                    self.add_friend_nick_input = maybe_nick.unwrap_or_default();
+                } else {
+                    self.add_friend_code_input = url.to_string();
+                    self.add_friend_nick_input.clear();
+                }
+                self.add_friend_error = None;
+                self.friend_qr_modal_open = false;
+                self.add_friend_modal_open = true;
+                Task::none()
+            }
+            None => Task::none(),
+        }
+    }
+
     fn try_join_uri(&mut self, uri: &str) -> Task<Message> {
         match InviteLink::parse(uri) {
             Ok(invite) => {
@@ -2522,7 +2620,10 @@ impl SquadApp {
                 self.join_with_invite(invite, self.config.rendezvous_server.clone(), false, None)
             }
             Err(e) => {
-                self.status_banner = Some(format!("Invalid invite link: {e}"));
+                self.status_banner = Some(self.tf(
+                    "err-invalid-invite",
+                    &[("err", fluent_bundle::FluentValue::from(format!("{e}")))],
+                ));
                 Task::none()
             }
         }
@@ -2541,8 +2642,6 @@ impl SquadApp {
 
     fn prepare_for_room_entry(&mut self) {
         self.chat_messages.clear();
-        self.chat_text_editors.clear();
-        self.active_chat_selection = None;
         self.image_handles.clear();
         self.inline_image_bytes.clear();
         self.copy_flash.clear_room_flashes();
@@ -2572,26 +2671,19 @@ impl SquadApp {
         self.ui_sync.in_tray.store(false, Ordering::Release);
         self.ui_sync.audio_ui_notify.notify_one();
         for item in &self.chat_messages {
-            match &item.content {
-                ChatContentUi::Text(body_text) => {
-                    self.chat_text_editors
-                        .entry((item.sender_uuid, item.msg_id))
-                        .or_insert_with(|| text_editor::Content::with_text(body_text));
-                }
-                ChatContentUi::InlineImage {
-                    blob_id,
-                    filename,
-                    bytes: Some(raw),
-                    ..
-                } => {
-                    self.image_handles
-                        .entry(*blob_id)
-                        .or_insert_with(|| iced_image::Handle::from_bytes(raw.clone()));
-                    self.inline_image_bytes
-                        .entry(*blob_id)
-                        .or_insert_with(|| (filename.clone(), raw.clone()));
-                }
-                _ => {}
+            if let ChatContentUi::InlineImage {
+                blob_id,
+                filename,
+                bytes: Some(raw),
+                ..
+            } = &item.content
+            {
+                self.image_handles
+                    .entry(*blob_id)
+                    .or_insert_with(|| iced_image::Handle::from_bytes(raw.clone()));
+                self.inline_image_bytes
+                    .entry(*blob_id)
+                    .or_insert_with(|| (filename.clone(), raw.clone()));
             }
         }
         if self.screen == Screen::Room {
@@ -2682,12 +2774,12 @@ fn overlay_window_title_for_platform(is_windows: bool) -> &'static str {
     }
 }
 
-fn overlay_window_settings_for_platform(is_windows: bool) -> iced::window::Settings {
+fn overlay_window_settings_for_platform(_is_windows: bool) -> iced::window::Settings {
     #[allow(unused_mut)]
     let mut settings = iced::window::Settings {
         size: Size::new(200.0, 420.0),
         position: iced::window::Position::SpecificWith(overlay_left_center_position),
-        visible: !is_windows,
+        visible: true,
         resizable: false,
         decorations: false,
         transparent: true,
@@ -2725,35 +2817,83 @@ fn overlay_left_center_position(win: Size, screen: Size) -> Point {
     Point::new(18.0, ((screen.height - win.height) * 0.5).max(32.0))
 }
 
+fn open_external_url(url: &str) {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(url).spawn();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(
+                hwnd: isize,
+                lp_operation: *const u16,
+                lp_file: *const u16,
+                lp_parameters: *const u16,
+                lp_directory: *const u16,
+                n_show_cmd: i32,
+            ) -> isize;
+        }
+        let op: Vec<u16> = "open\0".encode_utf16().collect();
+        let file: Vec<u16> = std::ffi::OsStr::new(url)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        unsafe {
+            let _ = ShellExecuteW(
+                0,
+                op.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+            );
+        }
+    }
+}
+
 pub fn format_short_code(code: u32) -> String {
     format!("{:03}-{:03}", code / 1000, code % 1000)
 }
 
-fn parse_short_code_input(raw: &str) -> Result<u32, String> {
+fn parse_short_code_input(raw: &str, i18n: &I18n) -> Result<u32, String> {
     let digits: String = raw
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '-')
         .collect();
     if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_digit()) {
-        return Err("Enter a 6-digit code (e.g. 482-910)".to_string());
+        return Err(i18n.t("err-short-code-len"));
     }
     digits
         .parse::<u32>()
-        .map_err(|_| "Enter a valid 6-digit voice code".to_string())
+        .map_err(|_| i18n.t("err-short-code-invalid"))
 }
 
 fn view_image_lightbox<'a>(
+    app: &SquadApp,
     blob_id: [u8; 16],
     filename: &'a str,
     handle: iced_image::Handle,
     copy_progress: Option<CopyFlashProgress>,
 ) -> Element<'a, Message> {
-    let (copy_icon, copy_tip): (Element<'a, Message>, &'static str) = match copy_progress {
+    let (copy_icon, copy_tip): (Element<'a, Message>, String) = match copy_progress {
         Some(p) => (
             icon_check_animated(16.0, p.check_draw, p.pop_pulse),
-            "Copied!",
+            app.t("common-copied"),
         ),
-        None => (icon(IconKind::ContentCopy, 16.0), "Copy image"),
+        None => (
+            icon(IconKind::ContentCopy, 16.0),
+            app.t("lightbox-copy-image"),
+        ),
     };
     let header = row![
         text(filename).size(14).color(M3_ON_SURFACE),
@@ -2771,7 +2911,7 @@ fn view_image_lightbox<'a>(
                 .padding([8, 10])
                 .style(pill_tonal_button)
                 .on_press(Message::SaveImageAs(blob_id)),
-            "Save image as...",
+            app.t("lightbox-save-image"),
             Position::Bottom,
         ),
         with_tooltip(
@@ -2779,7 +2919,7 @@ fn view_image_lightbox<'a>(
                 .padding([8, 10])
                 .style(pill_danger_button)
                 .on_press(Message::CloseImageLightbox),
-            "Close preview",
+            app.t("lightbox-close-preview"),
             Position::Bottom,
         ),
     ]
@@ -2828,18 +2968,31 @@ fn view_image_lightbox<'a>(
 
 #[cfg(not(feature = "managed_updates"))]
 fn view_update_modal<'a>(
+    app: &SquadApp,
     info: &'a crate::updater::ReleaseInfo,
     in_progress: bool,
     status_text: Option<&'a str>,
 ) -> Element<'a, Message> {
     let current = crate::current_app_version();
     let header = column![
-        text(format!("Update Available: SquadAir {}", info.tag_name))
-            .size(19)
-            .color(M3_PRIMARY),
-        text(format!(
-            "Current version: v{current} • Verified SHA-256 1-Click Installer ({})",
-            info.asset_name
+        text(app.tf(
+            "update-title",
+            &[(
+                "version",
+                fluent_bundle::FluentValue::from(info.tag_name.as_str())
+            )],
+        ))
+        .size(19)
+        .color(M3_PRIMARY),
+        text(app.tf(
+            "update-subtitle",
+            &[
+                ("current", fluent_bundle::FluentValue::from(current)),
+                (
+                    "asset",
+                    fluent_bundle::FluentValue::from(info.asset_name.as_str())
+                ),
+            ],
         ))
         .size(12)
         .color(M3_ON_SURFACE_VARIANT),
@@ -2868,16 +3021,16 @@ fn view_update_modal<'a>(
         content_col = content_col.push(text(status).size(12).color(M3_ON_SURFACE_VARIANT));
     }
 
-    let mut skip_btn = button(text("Skip This Version").size(12))
+    let mut skip_btn = button(text(app.t("update-skip")).size(12))
         .padding([9, 14])
         .style(pill_tonal_button);
-    let mut later_btn = button(text("Later").size(12))
+    let mut later_btn = button(text(app.t("update-later")).size(12))
         .padding([9, 14])
         .style(pill_tonal_button);
     let update_label = if in_progress {
-        "Downloading & Verifying..."
+        app.t("update-downloading")
     } else {
-        "Update Now (1-Click)"
+        app.t("update-now")
     };
     let mut update_btn = button(text(update_label).size(13))
         .padding([10, 18])
@@ -3109,10 +3262,6 @@ fn listen_normal_event(
         return None;
     };
 
-    let is_c = matches_layout_agnostic_key(&key, physical_key, b'c', keyboard::key::Code::KeyC);
-    if modifiers.command() && !modifiers.alt() && is_c && status != iced::event::Status::Captured {
-        return Some(Message::CopySelectedChatText);
-    }
     let is_v = matches_layout_agnostic_key(&key, physical_key, b'v', keyboard::key::Code::KeyV);
     if modifiers.command() && !modifiers.alt() && is_v {
         return Some(Message::PasteFromClipboard {
@@ -3330,7 +3479,7 @@ mod tests {
     #[test]
     fn overlay_window_settings_invariants() {
         let win = overlay_window_settings_for_platform(true);
-        assert!(!win.visible);
+        assert!(win.visible);
         assert!(!win.decorations);
         assert!(win.transparent);
         assert!(!win.resizable);

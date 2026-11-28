@@ -2,6 +2,8 @@
 
 pub use squad_core::{config, crypto_identity, net};
 mod hotkeys;
+mod i18n;
+mod single_instance;
 mod tray;
 mod ui;
 #[cfg(not(feature = "managed_updates"))]
@@ -64,19 +66,16 @@ fn main() -> iced::Result {
         )
         .init();
 
-    #[cfg(target_os = "macos")]
-    {
-        if !hotkeys::is_macos_accessibility_trusted()
-            || !hotkeys::is_macos_input_monitoring_trusted()
-        {
-            hotkeys::request_macos_permissions();
-        }
-    }
+    let args: Vec<String> = std::env::args().collect();
+    let (instance_guard, initial_uri) = match single_instance::acquire_or_forward(&args) {
+        single_instance::AcquireOutcome::Primary { guard, initial_uri } => (guard, initial_uri),
+        single_instance::AcquireOutcome::ForwardedToExisting => return Ok(()),
+    };
 
     iced::daemon(SquadApp::title, SquadApp::update, SquadApp::view)
         .subscription(SquadApp::subscription)
         .theme(SquadApp::theme)
         .style(SquadApp::style)
         .antialiasing(true)
-        .run_with(SquadApp::new)
+        .run_with(move || SquadApp::new(instance_guard, initial_uri))
 }

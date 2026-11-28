@@ -47,7 +47,7 @@ fn stream_volume_control<'a>(app: &SquadApp) -> Element<'a, Message> {
     row![
         with_tooltip(
             icon_colored(IconKind::VolumeUp, 14.0, M3_ON_SURFACE_VARIANT),
-            "Stream volume",
+            app.t("stream-volume-tip"),
             Position::Bottom,
         ),
         slider(0.0..=200.0, app.config.stream_volume * 100.0, |v| {
@@ -82,10 +82,10 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
             })
             .unwrap_or((1920, 1080));
         (
-            "Your Screen Preview".to_string(),
+            app.t("stream-preview-title"),
             format!("{}p • {} FPS", preview_h, app.share_fps.as_u8()),
             false,
-            "PREVIEW",
+            app.t("stream-preview-badge"),
             Message::ToggleLocalStreamPreview,
         )
     } else {
@@ -93,29 +93,33 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
             return container(text("")).into();
         };
         let watched_peer = app.peers.iter().find(|p| p.peer_id == watched_id);
+        let fallback_streamer = app.t("stream-streamer-fallback");
         let streamer_name = watched_peer
             .map(|p| p.nickname.as_str())
-            .unwrap_or("Streamer");
+            .unwrap_or(&fallback_streamer);
         let meta = watched_peer
             .and_then(|p| p.stream_info.as_ref())
             .map(|info: &RemoteStreamInfo| format!("{}p • {} FPS", info.height, info.fps))
-            .unwrap_or_else(|| "Connecting...".to_string());
+            .unwrap_or_else(|| app.t("common-connecting"));
         let audio_flag = watched_peer
             .and_then(|p| p.stream_info.as_ref())
             .is_some_and(|info| info.has_audio);
         (
-            format!("{streamer_name}'s Screen"),
+            app.tf(
+                "stream-peer-screen",
+                &[("name", fluent_bundle::FluentValue::from(streamer_name))],
+            ),
             meta,
             audio_flag,
-            "LIVE",
+            app.t("room-live-badge"),
             Message::StopWatchingStream,
         )
     };
 
     let close_tip = if is_preview {
-        "Close preview"
+        app.t("stream-close-preview")
     } else {
-        "Stop watching stream"
+        app.t("stream-stop-watching")
     };
 
     let mut top_bar = row![
@@ -150,9 +154,9 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
             .style(pill_tonal_button)
             .on_press(Message::ToggleStreamExpanded),
             if app.stream_expanded {
-                "Collapse stream"
+                app.t("stream-collapse")
             } else {
-                "Expand stream"
+                app.t("stream-expand")
             },
             Position::Bottom,
         ))
@@ -161,7 +165,7 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
                 .padding([7, 10])
                 .style(pill_primary_button)
                 .on_press(Message::ToggleStreamFullscreen),
-            "Fullscreen",
+            app.t("stream-fullscreen"),
             Position::Bottom,
         ))
         .push(with_tooltip(
@@ -185,7 +189,7 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
         .into()
     } else {
         container(
-            text("Starting stream...")
+            text(app.t("stream-starting"))
                 .size(13)
                 .color(M3_ON_SURFACE_VARIANT),
         )
@@ -219,7 +223,7 @@ pub fn view_stream_fullscreen(app: &SquadApp) -> Element<'_, Message> {
 
     let (pill_label, has_audio, close_msg) = if is_preview {
         (
-            "PREVIEW".to_string(),
+            app.t("stream-preview-badge"),
             false,
             Message::ToggleLocalStreamPreview,
         )
@@ -228,14 +232,15 @@ pub fn view_stream_fullscreen(app: &SquadApp) -> Element<'_, Message> {
             return container(text("")).into();
         };
         let watched_peer = app.peers.iter().find(|p| p.peer_id == watched_id);
+        let fallback_streamer = app.t("stream-streamer-fallback");
         let streamer_name = watched_peer
             .map(|p| p.nickname.as_str())
-            .unwrap_or("Streamer");
+            .unwrap_or(&fallback_streamer);
         let audio_flag = watched_peer
             .and_then(|p| p.stream_info.as_ref())
             .is_some_and(|info| info.has_audio);
         (
-            format!("LIVE • {streamer_name}"),
+            format!("{} • {streamer_name}", app.t("room-live-badge")),
             audio_flag,
             Message::StopWatchingStream,
         )
@@ -255,7 +260,7 @@ pub fn view_stream_fullscreen(app: &SquadApp) -> Element<'_, Message> {
         .into()
     } else {
         container(
-            text("Starting stream...")
+            text(app.t("stream-starting"))
                 .size(14)
                 .color(M3_ON_SURFACE_VARIANT),
         )
@@ -281,9 +286,9 @@ pub fn view_stream_fullscreen(app: &SquadApp) -> Element<'_, Message> {
     }
 
     let close_tip = if is_preview {
-        "Close preview"
+        app.t("stream-close-preview")
     } else {
-        "Stop watching stream"
+        app.t("stream-stop-watching")
     };
     controls_row = controls_row
         .push(with_tooltip(
@@ -291,7 +296,7 @@ pub fn view_stream_fullscreen(app: &SquadApp) -> Element<'_, Message> {
                 .padding([7, 10])
                 .style(pill_tonal_button)
                 .on_press(Message::ExitStreamFullscreen),
-            "Exit fullscreen",
+            app.t("stream-exit-fullscreen"),
             Position::Bottom,
         ))
         .push(with_tooltip(

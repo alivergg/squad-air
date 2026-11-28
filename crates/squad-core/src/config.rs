@@ -81,6 +81,10 @@ pub struct AppConfig {
     pub skipped_update_version: Option<String>,
     #[serde(default = "generate_identity_secret_b58")]
     pub identity_secret_b58: String,
+    #[serde(default)]
+    pub macos_permissions_prompted: bool,
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -114,6 +118,8 @@ impl Default for AppConfig {
             overlay_opacity: default_overlay_opacity(),
             skipped_update_version: None,
             identity_secret_b58: generate_identity_secret_b58(),
+            macos_permissions_prompted: false,
+            language: None,
         }
     }
 }

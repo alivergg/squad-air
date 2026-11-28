@@ -74,8 +74,8 @@ fn target_row_button_style(selected: bool) -> impl Fn(&Theme, button::Status) ->
 pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     let header = row![
         column![
-            text("Share Your Screen").size(18).color(M3_ON_SURFACE),
-            text("Choose a screen or application window to share with your room")
+            text(app.t("share-title")).size(18).color(M3_ON_SURFACE),
+            text(app.t("share-sub"))
                 .size(12)
                 .color(M3_ON_SURFACE_VARIANT),
         ]
@@ -86,11 +86,11 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .align_y(Vertical::Center);
 
     let tabs = row![
-        button(text("Screens").size(12))
+        button(text(app.t("share-tab-screens")).size(12))
             .padding([8, 12])
             .style(pill_chip_button(app.share_tab == ShareSourceTab::Monitors))
             .on_press(Message::SelectShareTab(ShareSourceTab::Monitors)),
-        button(text("Windows").size(12))
+        button(text(app.t("share-tab-windows")).size(12))
             .padding([8, 12])
             .style(pill_chip_button(app.share_tab == ShareSourceTab::Windows))
             .on_press(Message::SelectShareTab(ShareSourceTab::Windows)),
@@ -100,7 +100,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
                 .padding([8, 10])
                 .style(pill_tonal_button)
                 .on_press(Message::RefreshCaptureTargets),
-            "Refresh capture sources",
+            app.t("share-refresh-tip"),
             Position::Left,
         ),
     ]
@@ -131,9 +131,21 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
             } => (
                 name.clone(),
                 if *is_primary {
-                    format!("{width}x{height} • Primary Display")
+                    app.tf(
+                        "share-primary-display",
+                        &[
+                            ("w", fluent_bundle::FluentValue::from(*width)),
+                            ("h", fluent_bundle::FluentValue::from(*height)),
+                        ],
+                    )
                 } else {
-                    format!("{width}x{height} • Display")
+                    app.tf(
+                        "share-display",
+                        &[
+                            ("w", fluent_bundle::FluentValue::from(*width)),
+                            ("h", fluent_bundle::FluentValue::from(*height)),
+                        ],
+                    )
                 },
             ),
             CaptureTarget::Window {
@@ -153,13 +165,17 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
                 ]
                 .spacing(2),
                 horizontal_space(),
-                text(if is_selected { "Selected" } else { "Select" })
-                    .size(11)
-                    .color(if is_selected {
-                        M3_ON_PRIMARY_CONTAINER
-                    } else {
-                        M3_ON_SURFACE_VARIANT
-                    }),
+                text(if is_selected {
+                    app.t("share-selected")
+                } else {
+                    app.t("share-select")
+                })
+                .size(11)
+                .color(if is_selected {
+                    M3_ON_PRIMARY_CONTAINER
+                } else {
+                    M3_ON_SURFACE_VARIANT
+                }),
             ]
             .align_y(Vertical::Center),
         )
@@ -174,7 +190,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     if visible_count == 0 {
         list_col = list_col.push(
             container(
-                text("No capture targets in this tab. Grant Screen Recording permission if needed and press Refresh.")
+                text(app.t("share-empty"))
                     .size(12)
                     .color(M3_ON_SURFACE_VARIANT),
             )
@@ -200,10 +216,10 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
         });
 
     let resolution_row = row![
-        text("Resolution")
+        text(app.t("share-resolution"))
             .size(12)
             .color(M3_ON_SURFACE_VARIANT)
-            .width(Length::Fixed(80.0)),
+            .width(Length::Fixed(120.0)),
         button(text("720p").size(12))
             .padding([7, 12])
             .style(pill_chip_button(
@@ -216,7 +232,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
                 app.share_resolution == StreamResolution::R1080p
             ))
             .on_press(Message::SetShareResolution(StreamResolution::R1080p)),
-        button(text("Native").size(12))
+        button(text(app.t("share-native")).size(12))
             .padding([7, 12])
             .style(pill_chip_button(
                 app.share_resolution == StreamResolution::Native
@@ -227,10 +243,10 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .align_y(Vertical::Center);
 
     let fps_row = row![
-        text("Frame Rate")
+        text(app.t("share-fps"))
             .size(12)
             .color(M3_ON_SURFACE_VARIANT)
-            .width(Length::Fixed(80.0)),
+            .width(Length::Fixed(120.0)),
         button(text("30 FPS").size(12))
             .padding([7, 12])
             .style(pill_chip_button(app.share_fps == StreamFps::Fps30))
@@ -240,7 +256,9 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
             .style(pill_chip_button(app.share_fps == StreamFps::Fps60))
             .on_press(Message::SetShareFps(StreamFps::Fps60)),
         horizontal_space(),
-        text("Bitrate").size(12).color(M3_ON_SURFACE_VARIANT),
+        text(app.t("share-bitrate"))
+            .size(12)
+            .color(M3_ON_SURFACE_VARIANT),
         button(text("6 Mbps").size(12))
             .padding([7, 10])
             .style(pill_chip_button(app.share_bitrate_bps == 6_000_000))
@@ -258,15 +276,15 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .align_y(Vertical::Center);
 
     let codec_row = row![
-        text("Codec")
+        text(app.t("share-codec"))
             .size(12)
             .color(M3_ON_SURFACE_VARIANT)
-            .width(Length::Fixed(80.0)),
-        button(text("H.264 (Compatible)").size(12))
+            .width(Length::Fixed(120.0)),
+        button(text(app.t("share-h264")).size(12))
             .padding([7, 12])
             .style(pill_chip_button(app.share_codec == VideoCodec::H264))
             .on_press(Message::SetShareCodec(VideoCodec::H264)),
-        button(text("H.265 (High Efficiency)").size(12))
+        button(text(app.t("share-h265")).size(12))
             .padding([7, 12])
             .style(pill_chip_button(app.share_codec == VideoCodec::H265))
             .on_press(Message::SetShareCodec(VideoCodec::H265)),
@@ -275,15 +293,15 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .align_y(Vertical::Center);
 
     let audio_label = if app.share_audio {
-        "[✓] Share System Audio"
+        app.t("share-audio-on")
     } else {
-        "[ ] Share System Audio"
+        app.t("share-audio-off")
     };
     let audio_row = row![
-        text("Sound")
+        text(app.t("share-sound"))
             .size(12)
             .color(M3_ON_SURFACE_VARIANT)
-            .width(Length::Fixed(80.0)),
+            .width(Length::Fixed(120.0)),
         button(text(audio_label).size(12))
             .padding([7, 12])
             .style(pill_chip_button(app.share_audio))
@@ -292,7 +310,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .spacing(8)
     .align_y(Vertical::Center);
 
-    let mut go_live_btn = button(text("Go Live").size(13))
+    let mut go_live_btn = button(text(app.t("share-go-live")).size(13))
         .padding([10, 18])
         .style(pill_primary_button);
     if !app.capture_targets.is_empty() {
@@ -301,7 +319,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
 
     let footer = row![
         horizontal_space(),
-        button(text("Cancel").size(13))
+        button(text(app.t("common-cancel")).size(13))
             .padding([10, 16])
             .style(pill_tonal_button)
             .on_press(Message::CloseShareModal),
@@ -323,7 +341,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
         ]
         .spacing(12),
     )
-    .width(Length::Fixed(620.0))
+    .width(Length::Fixed(660.0))
     .padding(22)
     .style(modal_card_style);
 

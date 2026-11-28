@@ -57,13 +57,16 @@ pub fn avatar_circle<'a, Message: 'a>(
     .into()
 }
 
-pub fn telemetry_badge<'a, Message: 'a>(peer: &PeerUiSnapshot) -> Element<'a, Message> {
+pub fn telemetry_badge<'a, Message: 'a>(
+    peer: &PeerUiSnapshot,
+    i18n: &crate::i18n::I18n,
+) -> Element<'a, Message> {
     let (label, color) = match (peer.status, peer.route) {
         (PeerConnStatus::Punching, _) | (_, PeerRouteKind::Connecting) => {
-            ("Connecting...".to_string(), M3_WARNING)
+            (i18n.t("common-connecting"), M3_WARNING)
         }
         (PeerConnStatus::NatFailed, _) | (_, PeerRouteKind::NatFailed) => {
-            ("NAT Failed".to_string(), M3_ERROR)
+            (i18n.t("conn-nat-failed"), M3_ERROR)
         }
         (PeerConnStatus::MeshRelayed, _) | (_, PeerRouteKind::MeshRelayed) => {
             let txt = if peer.loss_pct >= 0.5 {
@@ -85,12 +88,25 @@ pub fn telemetry_badge<'a, Message: 'a>(peer: &PeerUiSnapshot) -> Element<'a, Me
         }
         (PeerConnStatus::Relayed, _) | (_, PeerRouteKind::Relayed) => {
             let txt = if peer.loss_pct >= 0.5 {
-                format!(
-                    "Relay • {} ms • +{}ms buf • {:.1}%",
-                    peer.rtt_ms, peer.jitter_ms, peer.loss_pct
+                i18n.tf(
+                    "conn-relay-loss",
+                    &[
+                        ("rtt", fluent_bundle::FluentValue::from(peer.rtt_ms)),
+                        ("jit", fluent_bundle::FluentValue::from(peer.jitter_ms)),
+                        (
+                            "loss",
+                            fluent_bundle::FluentValue::from(format!("{:.1}", peer.loss_pct)),
+                        ),
+                    ],
                 )
             } else {
-                format!("Relay • {} ms • +{}ms buf", peer.rtt_ms, peer.jitter_ms)
+                i18n.tf(
+                    "conn-relay-stats",
+                    &[
+                        ("rtt", fluent_bundle::FluentValue::from(peer.rtt_ms)),
+                        ("jit", fluent_bundle::FluentValue::from(peer.jitter_ms)),
+                    ],
+                )
             };
             let col = if peer.loss_pct >= 5.0 {
                 M3_ERROR
@@ -101,8 +117,8 @@ pub fn telemetry_badge<'a, Message: 'a>(peer: &PeerUiSnapshot) -> Element<'a, Me
         }
         (PeerConnStatus::Connected, route) => {
             let prefix = match route {
-                PeerRouteKind::LanDirect => "LAN",
-                _ => "P2P",
+                PeerRouteKind::LanDirect => i18n.t("conn-lan-badge"),
+                _ => "P2P".to_string(),
             };
             let txt = if peer.loss_pct >= 0.5 {
                 format!(
@@ -170,7 +186,11 @@ pub fn mic_level_meter<'a, Message: 'a>(db: f32, is_speaking: bool) -> Element<'
     .into()
 }
 
-pub fn mic_sensitivity_meter<'a, Message: 'a>(db: f32, threshold_db: f32) -> Element<'a, Message> {
+pub fn mic_sensitivity_meter<'a, Message: 'a>(
+    db: f32,
+    threshold_db: f32,
+    i18n: &crate::i18n::I18n,
+) -> Element<'a, Message> {
     let gate_active = db >= threshold_db;
     let level_norm = ((db + 60.0) / 60.0).clamp(0.01, 0.99);
     let fill_portion = (level_norm * 1000.0).round() as u16;
@@ -238,9 +258,9 @@ pub fn mic_sensitivity_meter<'a, Message: 'a>(db: f32, threshold_db: f32) -> Ele
     .height(Length::Fixed(14.0));
 
     let gate_label = if gate_active {
-        "Gate Open"
+        i18n.t("gate-open")
     } else {
-        "Gate Closed"
+        i18n.t("gate-closed")
     };
     let gate_color = if gate_active {
         M3_SUCCESS
@@ -257,7 +277,7 @@ pub fn mic_sensitivity_meter<'a, Message: 'a>(db: f32, threshold_db: f32) -> Ele
             .color(M3_ON_SURFACE_VARIANT),
         text(gate_label)
             .size(12)
-            .width(Length::Fixed(78.0))
+            .width(Length::Shrink)
             .align_x(Horizontal::Right)
             .color(gate_color),
     ]

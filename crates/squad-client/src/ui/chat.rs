@@ -1,6 +1,7 @@
 use crate::net::{BlobTransferState, ChatContentUi, ChatItemUi};
 use crate::ui::{
     components::{avatar_circle, with_tooltip},
+    context_menu::{context_action_menu, context_text_input, ActionMenuItem},
     icons::{icon, icon_check_animated, IconKind},
     theme::{
         attachment_card_style, canvas_panel_style, chat_bubble_style, copy_flash_button_style,
@@ -12,20 +13,22 @@ use crate::ui::{
 };
 use iced::{
     alignment::Vertical,
-    keyboard,
     widget::{
-        button, column, container, horizontal_space, image, row, scrollable, text, text_editor,
+        button, column, container, horizontal_space, image, rich_text, row, scrollable, span, text,
         text_input, tooltip::Position,
     },
-    Background, Border, Color, ContentFit, Element, Length, Theme,
+    Background, Border, ContentFit, Element, Length, Theme,
 };
+use squad_core::chat_links::{extract_first_link, parse_chat_segments, ChatTextSegment};
 use std::time::Instant;
 
 pub fn view_chat(app: &SquadApp) -> Element<'_, Message> {
     let header = row![
-        text("Room Chat").size(15).color(M3_ON_SURFACE_VARIANT),
+        text(app.t("chat-title"))
+            .size(15)
+            .color(M3_ON_SURFACE_VARIANT),
         horizontal_space(),
-        container(text(format!("{} msgs", app.chat_messages.len())).size(11))
+        container(text(app.t_count("chat-msg-count", app.chat_messages.len())).size(11))
             .padding([3, 9])
             .style(attachment_card_style),
     ]
@@ -36,8 +39,8 @@ pub fn view_chat(app: &SquadApp) -> Element<'_, Message> {
         feed_col = feed_col.push(
             container(
                 column![
-                    text("No messages yet").size(13),
-                    text("Say hello, paste a screenshot, or attach a file.")
+                    text(app.t("chat-empty-title")).size(13),
+                    text(app.t("chat-empty-sub"))
                         .size(12)
                         .color(M3_ON_SURFACE_VARIANT),
                 ]
@@ -67,7 +70,7 @@ pub fn view_chat(app: &SquadApp) -> Element<'_, Message> {
             button(icon(IconKind::AttachFile, 18.0))
                 .padding([10, 11])
                 .style(pill_tonal_button),
-            "File transfer disabled on Relay — Voice & Chat only",
+            app.t("chat-relay-disabled"),
             Position::Top,
         )
     } else {
@@ -76,19 +79,24 @@ pub fn view_chat(app: &SquadApp) -> Element<'_, Message> {
                 .padding([10, 11])
                 .style(pill_tonal_button)
                 .on_press(Message::PickFileToSend),
-            "Attach file",
+            app.t("chat-open-folder"),
             Position::Top,
         )
     };
 
     let composer = row![
         file_btn,
-        text_input("Write a message...", &app.chat_input)
-            .on_input(Message::ChatInputChanged)
-            .on_submit(Message::SendChatText)
-            .padding(10)
-            .size(13)
-            .style(m3_text_input_style),
+        context_text_input(
+            text_input(&app.t("chat-input-ph"), &app.chat_input)
+                .on_input(Message::ChatInputChanged)
+                .on_submit(Message::SendChatText)
+                .padding(10)
+                .size(13)
+                .style(m3_text_input_style),
+            false,
+            app.chat_input.is_empty(),
+            app.context_menu_labels(),
+        ),
         with_tooltip(
             button(icon(IconKind::Send, 18.0))
                 .padding([10, 12])
@@ -137,12 +145,12 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
 
     if let ChatContentUi::Text(ref body_text) = item.content {
         let copy_progress = app.copy_flash.chat_msg_progress_at(item.msg_id, now);
-        let (copy_icon, copy_tip): (Element<'_, Message>, &'static str) = match copy_progress {
+        let (copy_icon, copy_tip): (Element<'_, Message>, String) = match copy_progress {
             Some(p) => (
                 icon_check_animated(13.0, p.check_draw, p.pop_pulse),
-                "Copied!",
+                app.t("common-copied"),
             ),
-            None => (icon(IconKind::ContentCopy, 13.0), "Copy message"),
+            None => (icon(IconKind::ContentCopy, 13.0), app.t("ctx-copy-message")),
         };
         let copy_btn = with_tooltip(
             button(copy_icon)
@@ -163,19 +171,22 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
 
     let body: Element<'a, Message> = match &item.content {
         ChatContentUi::Text(body_text) => {
-            let key = (item.sender_uuid, item.msg_id);
-            if let Some(content) = app.chat_text_editors.get(&key) {
-                text_editor(content)
-                    .on_action(move |action| Message::ChatEditorAction(key, action))
-                    .key_binding(read_only_chat_key_binding)
-                    .padding(0)
-                    .size(13)
-                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .style(chat_text_editor_style)
-                    .into()
-            } else {
-                text(body_text).size(13).into()
-            }
+            let spans: Vec<iced::widget::text::Span<'a, Message, iced::Font>> =
+                parse_chat_segments(body_text)
+                    .into_iter()
+                    .map(|seg| match seg {
+                        ChatTextSegment::Plain(part) => span(part).color(M3_ON_SURFACE),
+                        ChatTextSegment::Link { display, target } => span(display)
+                            .color(M3_PRIMARY)
+                            .underline(true)
+                            .link(Message::OpenChatLink(target.raw)),
+                    })
+                    .collect();
+
+            rich_text(spans)
+                .size(13)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .into()
         }
         ChatContentUi::InlineImage {
             blob_id,
@@ -208,13 +219,16 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
                 .on_press(Message::OpenImageLightbox(bid));
 
                 let image_progress = app.copy_flash.image_progress_at(bid, now);
-                let (img_copy_icon, img_copy_tip): (Element<'_, Message>, &'static str) =
+                let (img_copy_icon, img_copy_tip): (Element<'_, Message>, String) =
                     match image_progress {
                         Some(p) => (
                             icon_check_animated(14.0, p.check_draw, p.pop_pulse),
-                            "Copied!",
+                            app.t("common-copied"),
                         ),
-                        None => (icon(IconKind::ContentCopy, 14.0), "Copy image"),
+                        None => (
+                            icon(IconKind::ContentCopy, 14.0),
+                            app.t("lightbox-copy-image"),
+                        ),
                     };
                 let footer_row = row![
                     caption,
@@ -240,19 +254,25 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
                     } => {
                         let pct = percent_progress(*received_chunks, *total_chunks);
                         column![
-                            text(format!("Receiving inline image... {pct}%"))
-                                .size(12)
-                                .color(M3_ON_SURFACE_VARIANT),
+                            text(app.tf(
+                                "chat-image-receiving",
+                                &[("pct", fluent_bundle::FluentValue::from(pct))],
+                            ))
+                            .size(12)
+                            .color(M3_ON_SURFACE_VARIANT),
                             progress_bar(pct),
                         ]
                         .spacing(6)
                         .into()
                     }
-                    BlobTransferState::Failed(err) => text(format!("Image transfer failed: {err}"))
-                        .size(12)
-                        .color(M3_ERROR)
-                        .into(),
-                    _ => text("Waiting for image chunks...")
+                    BlobTransferState::Failed(err) => text(app.tf(
+                        "chat-image-failed",
+                        &[("err", fluent_bundle::FluentValue::from(err.as_str()))],
+                    ))
+                    .size(12)
+                    .color(M3_ERROR)
+                    .into(),
+                    _ => text(app.t("chat-image-waiting"))
                         .size(12)
                         .color(M3_ON_SURFACE_VARIANT)
                         .into(),
@@ -286,7 +306,7 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
                         .padding([7, 10])
                         .style(pill_primary_button)
                         .on_press(Message::DownloadBlob(bid)),
-                    "Download file",
+                    app.t("chat-download-file"),
                     Position::Top,
                 ),
                 BlobTransferState::Downloading {
@@ -306,9 +326,9 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
                 }
                 BlobTransferState::Completed { saved_path } => {
                     let tip = if item.is_self {
-                        "Shared — open folder"
+                        app.t("chat-shared-open-folder")
                     } else {
-                        "Open downloads folder"
+                        app.t("chat-open-folder")
                     };
                     with_tooltip(
                         button(icon(IconKind::FolderOpen, 16.0))
@@ -347,52 +367,32 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
         }
     };
 
-    container(column![meta_row, body].spacing(6))
+    let bubble = container(column![meta_row, body].spacing(6))
         .width(Length::Fill)
         .padding([10, 12])
-        .style(chat_bubble_style(item.is_self))
-        .into()
-}
+        .style(chat_bubble_style(item.is_self));
 
-fn read_only_chat_key_binding(kp: text_editor::KeyPress) -> Option<text_editor::Binding<Message>> {
-    if kp.status != text_editor::Status::Focused {
-        return None;
-    }
-    if kp.modifiers.command() {
-        return match kp.key.as_ref() {
-            keyboard::Key::Character("c" | "C" | "с" | "С") => Some(text_editor::Binding::Copy),
-            keyboard::Key::Character("a" | "A" | "ф" | "Ф") => {
-                Some(text_editor::Binding::SelectAll)
-            }
-            _ => None,
-        };
-    }
-    match text_editor::Binding::from_key_press(kp)? {
-        text_editor::Binding::Paste
-        | text_editor::Binding::Cut
-        | text_editor::Binding::Insert(_)
-        | text_editor::Binding::Enter
-        | text_editor::Binding::Backspace
-        | text_editor::Binding::Delete => None,
-        other => Some(other),
-    }
-}
-
-fn chat_text_editor_style(_theme: &Theme, _status: text_editor::Status) -> text_editor::Style {
-    text_editor::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border {
-            color: Color::TRANSPARENT,
-            width: 0.0,
-            radius: 0.0.into(),
-        },
-        icon: Color::TRANSPARENT,
-        placeholder: Color::TRANSPARENT,
-        value: M3_ON_SURFACE,
-        selection: Color {
-            a: 0.38,
-            ..M3_PRIMARY
-        },
+    if let ChatContentUi::Text(ref body_text) = item.content {
+        let mut items = vec![ActionMenuItem {
+            label: app.t("ctx-copy-message"),
+            icon: IconKind::ContentCopy,
+            message: Message::CopyChatText(item.msg_id, body_text.clone()),
+        }];
+        if let Some(link) = extract_first_link(body_text) {
+            items.push(ActionMenuItem {
+                label: app.t("ctx-open-link"),
+                icon: IconKind::OpenInNew,
+                message: Message::OpenChatLink(link.raw.clone()),
+            });
+            items.push(ActionMenuItem {
+                label: app.t("ctx-copy-link"),
+                icon: IconKind::ContentCopy,
+                message: Message::CopyChatLink(link.raw),
+            });
+        }
+        context_action_menu(bubble, items)
+    } else {
+        bubble.into()
     }
 }
 

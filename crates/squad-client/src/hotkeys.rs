@@ -513,28 +513,36 @@ pub fn is_macos_input_monitoring_trusted() -> bool {
     }
 }
 
-/// Triggers native macOS TCC dialogs for Accessibility and Input Monitoring.
+/// Triggers native macOS TCC dialogs only for permissions not yet granted.
 pub fn request_macos_permissions() -> (bool, bool) {
     #[cfg(target_os = "macos")]
     {
-        let ax_trusted = unsafe {
-            let keys = [kAXTrustedCheckOptionPrompt];
-            let values = [kCFBooleanTrue];
-            let opts = CFDictionaryCreate(
-                std::ptr::null(),
-                keys.as_ptr(),
-                values.as_ptr(),
-                1,
-                &kCFTypeDictionaryKeyCallBacks as *const u8 as *const std::ffi::c_void,
-                &kCFTypeDictionaryValueCallBacks as *const u8 as *const std::ffi::c_void,
-            );
-            let trusted = AXIsProcessTrustedWithOptions(opts) != 0;
-            if !opts.is_null() {
-                CFRelease(opts);
+        let ax_trusted = if is_macos_accessibility_trusted() {
+            true
+        } else {
+            unsafe {
+                let keys = [kAXTrustedCheckOptionPrompt];
+                let values = [kCFBooleanTrue];
+                let opts = CFDictionaryCreate(
+                    std::ptr::null(),
+                    keys.as_ptr(),
+                    values.as_ptr(),
+                    1,
+                    &kCFTypeDictionaryKeyCallBacks as *const u8 as *const std::ffi::c_void,
+                    &kCFTypeDictionaryValueCallBacks as *const u8 as *const std::ffi::c_void,
+                );
+                let trusted = AXIsProcessTrustedWithOptions(opts) != 0;
+                if !opts.is_null() {
+                    CFRelease(opts);
+                }
+                trusted
             }
-            trusted
         };
-        let input_trusted = unsafe { CGRequestListenEventAccess() != 0 };
+        let input_trusted = if is_macos_input_monitoring_trusted() {
+            true
+        } else {
+            unsafe { CGRequestListenEventAccess() != 0 }
+        };
         (ax_trusted, input_trusted)
     }
     #[cfg(not(target_os = "macos"))]

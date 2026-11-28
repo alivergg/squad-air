@@ -43,3 +43,7 @@ socket2 = "0.6"
 x25519-dalek.workspace = true
 spake2.workspace = true
 chacha20poly1305.workspace = true
+qrcode.workspace = true
+fluent-bundle.workspace = true
+unic-langid.workspace = true
+sys-locale.workspace = true

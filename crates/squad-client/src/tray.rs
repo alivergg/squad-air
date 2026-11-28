@@ -1,3 +1,4 @@
+use crate::i18n::I18n;
 use squad_dsp::{AudioEngineHandle, SoundCue};
 use std::sync::{mpsc, Arc, Mutex};
 use tokio::sync::Notify;
@@ -15,13 +16,16 @@ pub enum TrayAction {
 pub struct SystemTray {
     _tray: Option<TrayIcon>,
     menu_rx: Mutex<mpsc::Receiver<MenuEvent>>,
+    show_item: Option<MenuItem>,
+    mute_item: Option<MenuItem>,
+    quit_item: Option<MenuItem>,
     show_item_id: Option<tray_icon::menu::MenuId>,
     mute_item_id: Option<tray_icon::menu::MenuId>,
     quit_item_id: Option<tray_icon::menu::MenuId>,
 }
 
 impl SystemTray {
-    pub fn new(tray_notify: Arc<Notify>) -> Self {
+    pub fn new(tray_notify: Arc<Notify>, i18n: &I18n) -> Self {
         let (menu_tx, menu_rx) = mpsc::channel();
         MenuEvent::set_event_handler(Some(move |event| {
             let _ = menu_tx.send(event);
@@ -29,9 +33,9 @@ impl SystemTray {
         }));
 
         let menu = Menu::new();
-        let show_item = MenuItem::new("Show SquadAir", true, None);
-        let mute_item = MenuItem::new("SquadAir: Toggle Mic Mute", true, None);
-        let quit_item = MenuItem::new("Quit SquadAir", true, None);
+        let show_item = MenuItem::new(i18n.t("tray-show"), true, None);
+        let mute_item = MenuItem::new(i18n.t("tray-mute"), true, None);
+        let quit_item = MenuItem::new(i18n.t("tray-quit"), true, None);
 
         let show_id = show_item.id().clone();
         let mute_id = mute_item.id().clone();
@@ -44,7 +48,7 @@ impl SystemTray {
         let icon = load_custom_tray_icon().or_else(build_procedural_icon);
         let tray = icon.and_then(|ic| {
             TrayIconBuilder::new()
-                .with_tooltip("SquadAir P2P Voice")
+                .with_tooltip(i18n.t("tray-tooltip"))
                 .with_menu(Box::new(menu))
                 .with_icon(ic)
                 .build()
@@ -54,9 +58,27 @@ impl SystemTray {
         Self {
             _tray: tray,
             menu_rx: Mutex::new(menu_rx),
+            show_item: Some(show_item),
+            mute_item: Some(mute_item),
+            quit_item: Some(quit_item),
             show_item_id: Some(show_id),
             mute_item_id: Some(mute_id),
             quit_item_id: Some(quit_id),
+        }
+    }
+
+    pub fn update_labels(&self, i18n: &I18n) {
+        if let Some(ref item) = self.show_item {
+            item.set_text(i18n.t("tray-show"));
+        }
+        if let Some(ref item) = self.mute_item {
+            item.set_text(i18n.t("tray-mute"));
+        }
+        if let Some(ref item) = self.quit_item {
+            item.set_text(i18n.t("tray-quit"));
+        }
+        if let Some(ref tray) = self._tray {
+            let _ = tray.set_tooltip(Some(i18n.t("tray-tooltip")));
         }
     }
 

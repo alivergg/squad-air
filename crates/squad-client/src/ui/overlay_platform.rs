@@ -5,6 +5,8 @@ use iced::{window, Task};
 #[cfg(any(target_os = "windows", test))]
 pub(crate) const WIN32_WS_POPUP: u32 = 0x8000_0000;
 #[cfg(any(target_os = "windows", test))]
+pub(crate) const WIN32_WS_VISIBLE: u32 = 0x1000_0000;
+#[cfg(any(target_os = "windows", test))]
 pub(crate) const WIN32_WS_CLIPSIBLINGS: u32 = 0x0400_0000;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) const WIN32_STRIP_STYLE_MASK: u32 = 0x00CF_0000;
@@ -33,7 +35,10 @@ pub(crate) fn should_use_iced_mouse_passthrough(is_windows: bool) -> bool {
 
 #[cfg(any(target_os = "windows", test))]
 pub(crate) fn sanitize_overlay_style(raw_style: u32) -> u32 {
-    (raw_style & !WIN32_STRIP_STYLE_MASK) | WIN32_WS_POPUP | WIN32_WS_CLIPSIBLINGS
+    (raw_style & !WIN32_STRIP_STYLE_MASK)
+        | WIN32_WS_POPUP
+        | WIN32_WS_CLIPSIBLINGS
+        | WIN32_WS_VISIBLE
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -199,8 +204,12 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_FRAMECHANGED: u32 = 0x0020;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
     const SW_SHOWNOACTIVATE: i32 = 4;
     const HTTRANSPARENT: isize = -1;
+    const LWA_ALPHA: u32 = 0x0000_0002;
+    const DWM_BB_ENABLE: u32 = 0x0000_0001;
+    const DWM_BB_BLURREGION: u32 = 0x0000_0002;
 
     const WM_STYLECHANGING: u32 = 0x007C;
     const WM_NCDESTROY: u32 = 0x0082;
@@ -219,6 +228,14 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
     struct StyleStruct {
         _style_old: u32,
         style_new: u32,
+    }
+
+    #[repr(C)]
+    struct DwmBlurBehind {
+        dw_flags: u32,
+        f_enable: i32,
+        h_rgn_blur: isize,
+        f_transition_on_maximized: i32,
     }
 
     type SubclassProc = Option<
@@ -246,6 +263,13 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
             u_flags: u32,
         ) -> i32;
         fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
+        fn SetLayeredWindowAttributes(hwnd: isize, cr_key: u32, b_alpha: u8, dw_flags: u32) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateRectRgn(x1: i32, y1: i32, x2: i32, y2: i32) -> isize;
+        fn DeleteObject(ho: isize) -> i32;
     }
 
     #[link(name = "comctl32")]
@@ -266,6 +290,7 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
 
     #[link(name = "dwmapi")]
     extern "system" {
+        fn DwmEnableBlurBehindWindow(hwnd: isize, p_blur_behind: *const DwmBlurBehind) -> i32;
         fn DwmSetWindowAttribute(
             hwnd: isize,
             dw_attribute: u32,
@@ -325,6 +350,20 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
             GWL_EXSTYLE,
             sanitize_overlay_ex_style(ex_style) as isize,
         );
+        // A layered Win32 window stays completely invisible until its alpha attribute is initialized.
+        let _ = SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+
+        let rgn = CreateRectRgn(0, 0, -1, -1);
+        let bb = DwmBlurBehind {
+            dw_flags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+            f_enable: 1,
+            h_rgn_blur: rgn,
+            f_transition_on_maximized: 0,
+        };
+        let _ = DwmEnableBlurBehindWindow(hwnd, &bb);
+        if rgn != 0 {
+            let _ = DeleteObject(rgn);
+        }
 
         let corner_pref = DWMWCP_DONOTROUND;
         let _ = DwmSetWindowAttribute(
@@ -349,7 +388,7 @@ fn apply_raw_overlay_flags(raw: RawWindowHandle, _opacity: f32) {
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
         );
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     }
@@ -363,20 +402,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sanitize_overlay_style_strips_caption_and_enforces_popup() {
+    fn sanitize_overlay_style_strips_caption_and_enforces_popup_visible() {
         let with_caption_hidden = 0x00CF_0000;
         let sanitized_hidden = sanitize_overlay_style(with_caption_hidden);
         assert_eq!(sanitized_hidden & WIN32_STRIP_STYLE_MASK, 0);
         assert_ne!(sanitized_hidden & WIN32_WS_POPUP, 0);
         assert_ne!(sanitized_hidden & WIN32_WS_CLIPSIBLINGS, 0);
-        assert_eq!(sanitized_hidden & 0x1000_0000, 0);
+        assert_ne!(sanitized_hidden & WIN32_WS_VISIBLE, 0);
 
         let with_visible = 0x10CF_0000;
         let sanitized_visible = sanitize_overlay_style(with_visible);
         assert_eq!(sanitized_visible & WIN32_STRIP_STYLE_MASK, 0);
         assert_ne!(sanitized_visible & WIN32_WS_POPUP, 0);
         assert_ne!(sanitized_visible & WIN32_WS_CLIPSIBLINGS, 0);
-        assert_ne!(sanitized_visible & 0x1000_0000, 0);
+        assert_ne!(sanitized_visible & WIN32_WS_VISIBLE, 0);
     }
 
     #[test]

@@ -2,6 +2,7 @@ use crate::net::PeerConnStatus;
 use crate::ui::{
     chat::view_chat,
     components::{avatar_circle, mic_level_meter, telemetry_badge, with_tooltip},
+    context_menu::context_text_input,
     icons::{icon, icon_check_animated, IconKind},
     stream_view::{view_stream_fullscreen, view_stream_stage},
     theme::{
@@ -40,7 +41,8 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
     let already_saved = saved_channel.is_some();
     let room_title = saved_channel
         .map(|c| c.name.as_str())
-        .unwrap_or("Voice Room");
+        .map(str::to_string)
+        .unwrap_or_else(|| app.t("room-default-name"));
 
     let mut left_header = row![].spacing(10).align_y(Vertical::Center);
     if let Ok(invite) = squad_proto::InviteLink::parse(&app.active_invite_uri) {
@@ -54,7 +56,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
         .push(text(room_title).size(18).color(M3_PRIMARY))
         .push(
             container(
-                text(format!("{total_members} Online"))
+                text(app.t_count("room-online-count", total_members))
                     .size(12)
                     .color(M3_SUCCESS),
             )
@@ -64,7 +66,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
 
     if app.active_lan_locked {
         left_header = left_header.push(
-            container(text("LAN • Locked").size(11).color(M3_WARNING))
+            container(text(app.t("room-lan-locked")).size(11).color(M3_WARNING))
                 .padding([4, 10])
                 .style(canvas_panel_style),
         );
@@ -90,21 +92,30 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
         icon(IconKind::PersonAdd, 16.0)
     };
     let invite_tooltip = if online_friends_count > 0 {
-        format!("Invite friends ({online_friends_count} online)")
+        format!(
+            "{} ({})",
+            app.t("friends-invite"),
+            app.t_count("friends-online-count", online_friends_count)
+        )
     } else {
-        "Invite friends".to_string()
+        app.t("friends-invite")
     };
 
     let mut header_row = row![
         left_header,
         horizontal_space(),
-        text_input("Room name...", &app.save_channel_name_input)
-            .on_input(Message::SaveChannelNameChanged)
-            .on_submit(Message::SaveActiveChannel)
-            .width(Length::Fixed(130.0))
-            .padding([7, 10])
-            .size(12)
-            .style(m3_text_input_style),
+        context_text_input(
+            text_input(&app.t("room-save-name-ph"), &app.save_channel_name_input)
+                .on_input(Message::SaveChannelNameChanged)
+                .on_submit(Message::SaveActiveChannel)
+                .width(Length::Fixed(130.0))
+                .padding([7, 10])
+                .size(12)
+                .style(m3_text_input_style),
+            false,
+            app.save_channel_name_input.is_empty(),
+            app.context_menu_labels(),
+        ),
         with_tooltip(
             button(icon(
                 if already_saved {
@@ -122,9 +133,9 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
             })
             .on_press(Message::SaveActiveChannel),
             if already_saved {
-                "Saved in sidebar"
+                app.t("room-saved-sidebar")
             } else {
-                "Save room to sidebar"
+                app.t("lobby-save-sidebar-tip")
             },
             Position::Bottom,
         ),
@@ -140,9 +151,9 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
             None => icon(IconKind::Key, 16.0),
         };
         let code_tip = if short_code_progress.is_some() {
-            "Copied!"
+            app.t("common-copied")
         } else {
-            "Copy 6-digit code"
+            app.t("room-copy-code-tip")
         };
         header_row = header_row
             .push(with_tooltip(
@@ -165,7 +176,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                     .padding([8, 10])
                     .style(pill_tonal_button)
                     .on_press(Message::GenerateShortCode),
-                "Regenerate 6-digit code",
+                app.t("room-regen-code-tip"),
                 Position::Bottom,
             ));
     } else {
@@ -174,19 +185,22 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                 .padding([8, 10])
                 .style(pill_tonal_button)
                 .on_press(Message::GenerateShortCode),
-            "Generate 6-digit code",
+            app.t("room-regen-code-tip"),
             Position::Bottom,
         ));
     }
 
-    let (invite_copy_icon, invite_copy_tip): (Element<'_, Message>, &'static str) =
-        match invite_progress {
-            Some(p) => (
-                icon_check_animated(16.0, p.check_draw, p.pop_pulse),
-                "Copied!",
-            ),
-            None => (icon(IconKind::ContentCopy, 16.0), "Copy invite link"),
-        };
+    let (invite_copy_icon, invite_copy_tip): (Element<'_, Message>, String) = match invite_progress
+    {
+        Some(p) => (
+            icon_check_animated(16.0, p.check_draw, p.pop_pulse),
+            app.t("common-copied"),
+        ),
+        None => (
+            icon(IconKind::ContentCopy, 16.0),
+            app.t("room-copy-invite-tip"),
+        ),
+    };
 
     header_row = header_row
         .push(with_tooltip(
@@ -216,7 +230,13 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                 .padding([8, 10])
                 .style(pill_success_button)
                 .on_press(Message::OpenUpdateModal),
-            format!("Update available: {}", info.tag_name),
+            app.tf(
+                "room-update-pill",
+                &[(
+                    "version",
+                    fluent_bundle::FluentValue::from(info.tag_name.as_str()),
+                )],
+            ),
             Position::Bottom,
         ));
     }
@@ -228,7 +248,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                     .padding([8, 10])
                     .style(pill_tonal_button)
                     .on_press(Message::OpenSettings),
-                "Settings",
+                app.t("common-settings"),
                 Position::Bottom,
             ))
             .push(with_tooltip(
@@ -236,7 +256,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                     .padding([8, 10])
                     .style(pill_danger_button)
                     .on_press(Message::LeaveRoom),
-                "Leave voice room",
+                app.t("room-leave-tip"),
                 Position::Bottom,
             )),
     )
@@ -252,13 +272,20 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
             local_speaking
         ),
         column![
-            text(format!("{} (You)", app.config.nickname)).size(14),
+            text(app.tf(
+                "room-you-suffix",
+                &[(
+                    "name",
+                    fluent_bundle::FluentValue::from(app.config.nickname.as_str())
+                )],
+            ))
+            .size(14),
             text(if app.audio.is_mic_muted() {
-                "Muted"
+                app.t("common-muted")
             } else if local_speaking {
-                "Speaking"
+                app.t("room-live-badge")
             } else {
-                "Connected"
+                app.t("common-online")
             })
             .size(12)
             .color(if local_speaking {
@@ -287,9 +314,9 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
             .style(pill_chip_button(app.local_stream_preview))
             .on_press(Message::ToggleLocalStreamPreview),
             if app.local_stream_preview {
-                "Hide local preview"
+                app.t("stream-close-preview")
             } else {
-                "Show local preview"
+                app.t("stream-preview-title")
             },
             Position::Top,
         ));
@@ -320,11 +347,11 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                     column![
                         text(&peer.nickname).size(14),
                         text(if peer.stream_info.is_some() {
-                            "Sharing Screen"
+                            app.t("room-live-badge")
                         } else if peer.is_speaking {
-                            "Speaking"
+                            app.t("gate-open")
                         } else {
-                            "Connected"
+                            app.t("common-online")
                         })
                         .size(11)
                         .color(if peer.is_speaking {
@@ -335,12 +362,14 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                     ]
                     .spacing(2),
                     horizontal_space(),
-                    telemetry_badge(peer),
+                    telemetry_badge(peer, &app.i18n),
                 ]
                 .spacing(10)
                 .align_y(Vertical::Center),
                 row![
-                    text("Vol").size(12).color(M3_ON_SURFACE_VARIANT),
+                    text(app.t("room-vol"))
+                        .size(12)
+                        .color(M3_ON_SURFACE_VARIANT),
                     slider(0.0..=200.0, vol_gain * 100.0, move |v| {
                         Message::PeerVolumeChanged {
                             peer_id,
@@ -368,7 +397,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                             .padding([6, 9])
                             .style(pill_chip_button(true))
                             .on_press(Message::StopWatchingStream),
-                        "Stop watching stream",
+                        app.t("stream-stop-watching"),
                         Position::Top,
                     )
                 } else if peer.status == PeerConnStatus::Relayed {
@@ -376,7 +405,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                         button(icon(IconKind::PlayArrow, 14.0))
                             .padding([6, 9])
                             .style(pill_tonal_button),
-                        "Stream unavailable on Relay (P2P/Mesh only)",
+                        app.t("room-stream-relay-disabled"),
                         Position::Top,
                     )
                 } else {
@@ -385,13 +414,13 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                             .padding([6, 9])
                             .style(pill_primary_button)
                             .on_press(Message::WatchPeerStream(peer_id)),
-                        "Watch stream",
+                        app.t("share-go-live"),
                         Position::Top,
                     )
                 };
 
                 let stream_row = row![
-                    container(text("LIVE").size(10).color(M3_ON_PRIMARY))
+                    container(text(app.t("room-live-badge")).size(10).color(M3_ON_PRIMARY))
                         .padding([3, 7])
                         .style(|_t: &Theme| container::Style {
                             background: Some(Background::Color(M3_ERROR)),
@@ -428,7 +457,9 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
 
     let voice_stage = container(
         column![
-            text("Voice").size(14).color(M3_ON_SURFACE_VARIANT),
+            text(app.t("room-voice-heading"))
+                .size(14)
+                .color(M3_ON_SURFACE_VARIANT),
             scrollable(grid_rows).height(Length::Fill),
         ]
         .spacing(10),
@@ -495,7 +526,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
             button(icon(IconKind::ScreenShare, 20.0))
                 .padding([10, 14])
                 .style(pill_tonal_button),
-            "Screen share disabled on Relay — Voice & Chat only",
+            app.t("room-share-relay-disabled"),
             Position::Top,
         )
     } else {
@@ -504,7 +535,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                 .padding([10, 14])
                 .style(pill_tonal_button)
                 .on_press(Message::OpenShareModal),
-            "Share screen",
+            app.t("room-share-screen-tip"),
             Position::Top,
         )
     };
@@ -528,9 +559,9 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                 })
                 .on_press(Message::ToggleMicMute),
                 if is_muted {
-                    "Unmute microphone"
+                    app.t("room-unmute-mic-tip")
                 } else {
-                    "Mute microphone"
+                    app.t("room-mute-mic-tip")
                 },
                 Position::Top,
             ),
@@ -551,23 +582,25 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
                 })
                 .on_press(Message::ToggleDeafen),
                 if is_deafened {
-                    "Undeafen audio"
+                    app.t("room-undeafen-tip")
                 } else {
-                    "Deafen audio"
+                    app.t("room-deafen-tip")
                 },
                 Position::Top,
             ),
             share_btn,
-            text("Input Mode:").size(12).color(M3_ON_SURFACE_VARIANT),
-            button(text("Push-to-Mute").size(12))
+            text(app.t("room-input-mode"))
+                .size(12)
+                .color(M3_ON_SURFACE_VARIANT),
+            button(text(app.t("room-mode-ptm")).size(12))
                 .padding([8, 12])
                 .style(pill_chip_button(act_mode == MicActivationMode::PushToMute))
                 .on_press(Message::SetActivationMode(MicActivationMode::PushToMute)),
-            button(text("Push-to-Talk").size(12))
+            button(text(app.t("room-mode-ptt")).size(12))
                 .padding([8, 12])
                 .style(pill_chip_button(act_mode == MicActivationMode::PushToTalk))
                 .on_press(Message::SetActivationMode(MicActivationMode::PushToTalk)),
-            button(text("Open Mic").size(12))
+            button(text(app.t("room-mode-open")).size(12))
                 .padding([8, 12])
                 .style(pill_chip_button(act_mode == MicActivationMode::ToggleMute))
                 .on_press(Message::SetActivationMode(MicActivationMode::ToggleMute)),

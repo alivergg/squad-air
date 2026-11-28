@@ -1,6 +1,7 @@
 use crate::crypto_identity::format_friend_code;
 use crate::net::{DiscoveredLanRoom, IncomingFriendCallUi};
 use crate::ui::components::{avatar_circle, with_tooltip};
+use crate::ui::context_menu::context_text_input;
 use crate::ui::icons::{icon, icon_check_animated, IconKind};
 use crate::ui::theme::{
     canvas_panel_style, copy_flash_button_style, m3_text_input_style, pill_danger_button,
@@ -47,14 +48,14 @@ pub fn view_incoming_call_modal<'a>(
     call: &'a IncomingFriendCallUi,
 ) -> Element<'a, Message> {
     let header_title = if call.is_party_invite {
-        "Party Invite"
+        app.t("invite-friends-title")
     } else {
-        "Incoming Voice Call"
+        app.t("call-incoming-title")
     };
     let subtitle = if call.is_known_friend {
-        "End-to-end encrypted X25519 invite"
+        app.t("friends-my-id-sub")
     } else {
-        "Unknown caller — accepting adds them to your Friends list"
+        app.t("call-unknown-caller")
     };
     let subtitle_color = if call.is_known_friend {
         M3_SUCCESS
@@ -66,9 +67,12 @@ pub fn view_incoming_call_modal<'a>(
         with_tooltip(
             button(
                 container(
-                    row![icon(IconKind::CallEnd, 16.0), text("Decline").size(13)]
-                        .spacing(6)
-                        .align_y(Vertical::Center)
+                    row![
+                        icon(IconKind::CallEnd, 16.0),
+                        text(app.t("call-decline")).size(13)
+                    ]
+                    .spacing(6)
+                    .align_y(Vertical::Center)
                 )
                 .width(Length::Fill)
                 .center_x(Length::Fill),
@@ -77,15 +81,18 @@ pub fn view_incoming_call_modal<'a>(
             .padding([12, 18])
             .style(pill_danger_button)
             .on_press(Message::DeclineIncomingCall),
-            "Decline call",
+            app.t("call-decline-tip"),
             Position::Top,
         ),
         with_tooltip(
             button(
                 container(
-                    row![icon(IconKind::Call, 16.0), text("Accept & Join").size(13)]
-                        .spacing(6)
-                        .align_y(Vertical::Center)
+                    row![
+                        icon(IconKind::Call, 16.0),
+                        text(app.t("call-accept")).size(13)
+                    ]
+                    .spacing(6)
+                    .align_y(Vertical::Center)
                 )
                 .width(Length::Fill)
                 .center_x(Length::Fill),
@@ -94,7 +101,7 @@ pub fn view_incoming_call_modal<'a>(
             .padding([12, 18])
             .style(pill_success_button)
             .on_press(Message::AcceptIncomingCall),
-            "Accept and join room",
+            app.t("call-accept-tip"),
             Position::Top,
         ),
     ]
@@ -140,18 +147,23 @@ pub fn view_add_friend_modal(app: &SquadApp) -> Element<'_, Message> {
         my_code
     };
     let friend_id_progress = app.copy_flash.friend_id_progress_at(Instant::now());
-    let (copy_icon, copy_tip): (Element<'_, Message>, &'static str) = match friend_id_progress {
+    let (copy_icon, copy_tip): (Element<'_, Message>, String) = match friend_id_progress {
         Some(p) => (
             icon_check_animated(16.0, p.check_draw, p.pop_pulse),
-            "Copied!",
+            app.t("common-copied"),
         ),
-        None => (icon(IconKind::ContentCopy, 16.0), "Copy my Friend ID"),
+        None => (
+            icon(IconKind::ContentCopy, 16.0),
+            app.t("friends-copy-my-id"),
+        ),
     };
 
     let mut content = column![
         column![
-            text("Add Friend").size(18).color(M3_ON_SURFACE),
-            text("Share your cryptographic X25519 Friend ID or paste a friend's ID below.")
+            text(app.t("add-friend-title"))
+                .size(18)
+                .color(M3_ON_SURFACE),
+            text(app.t("add-friend-sub"))
                 .size(12)
                 .color(M3_ON_SURFACE_VARIANT),
         ]
@@ -159,7 +171,9 @@ pub fn view_add_friend_modal(app: &SquadApp) -> Element<'_, Message> {
         container(
             row![
                 column![
-                    text("Your Friend ID").size(11).color(M3_ON_SURFACE_VARIANT),
+                    text(app.t("add-friend-your-id"))
+                        .size(11)
+                        .color(M3_ON_SURFACE_VARIANT),
                     text(my_code_preview).size(12).color(M3_ON_SURFACE),
                 ]
                 .spacing(2)
@@ -175,6 +189,14 @@ pub fn view_add_friend_modal(app: &SquadApp) -> Element<'_, Message> {
                     copy_tip,
                     Position::Top,
                 ),
+                with_tooltip(
+                    button(icon(IconKind::QrCode2, 16.0))
+                        .padding([8, 10])
+                        .style(pill_tonal_button)
+                        .on_press(Message::OpenFriendQrModal),
+                    app.t("friends-show-qr"),
+                    Position::Top,
+                ),
             ]
             .spacing(10)
             .align_y(Vertical::Center),
@@ -183,25 +205,37 @@ pub fn view_add_friend_modal(app: &SquadApp) -> Element<'_, Message> {
         .width(Length::Fill)
         .style(canvas_panel_style),
         column![
-            text("Friend ID").size(12).color(M3_ON_SURFACE_VARIANT),
-            text_input("sqf_...#Nickname", &app.add_friend_code_input)
-                .on_input(Message::AddFriendCodeChanged)
-                .on_submit(Message::ConfirmAddFriend)
-                .padding(11)
-                .size(13)
-                .style(m3_text_input_style),
+            text(app.t("add-friend-id-label"))
+                .size(12)
+                .color(M3_ON_SURFACE_VARIANT),
+            context_text_input(
+                text_input(&app.t("add-friend-id-ph"), &app.add_friend_code_input)
+                    .on_input(Message::AddFriendCodeChanged)
+                    .on_submit(Message::ConfirmAddFriend)
+                    .padding(11)
+                    .size(13)
+                    .style(m3_text_input_style),
+                false,
+                app.add_friend_code_input.is_empty(),
+                app.context_menu_labels(),
+            ),
         ]
         .spacing(6),
         column![
-            text("Display Name (optional)")
+            text(app.t("add-friend-nick-label"))
                 .size(12)
                 .color(M3_ON_SURFACE_VARIANT),
-            text_input("Nickname override", &app.add_friend_nick_input)
-                .on_input(Message::AddFriendNickChanged)
-                .on_submit(Message::ConfirmAddFriend)
-                .padding(11)
-                .size(13)
-                .style(m3_text_input_style),
+            context_text_input(
+                text_input(&app.t("add-friend-nick-ph"), &app.add_friend_nick_input)
+                    .on_input(Message::AddFriendNickChanged)
+                    .on_submit(Message::ConfirmAddFriend)
+                    .padding(11)
+                    .size(13)
+                    .style(m3_text_input_style),
+                false,
+                app.add_friend_nick_input.is_empty(),
+                app.context_menu_labels(),
+            ),
         ]
         .spacing(6),
     ]
@@ -214,11 +248,11 @@ pub fn view_add_friend_modal(app: &SquadApp) -> Element<'_, Message> {
 
     let footer = row![
         horizontal_space(),
-        button(text("Cancel").size(13))
+        button(text(app.t("common-cancel")).size(13))
             .padding([10, 18])
             .style(pill_tonal_button)
             .on_press(Message::CloseAddFriendModal),
-        button(text("Add Friend").size(13))
+        button(text(app.t("add-friend-confirm")).size(13))
             .padding([10, 20])
             .style(pill_primary_button)
             .on_press(Message::ConfirmAddFriend),
@@ -257,7 +291,7 @@ pub fn view_invite_friends_modal(app: &SquadApp) -> Element<'_, Message> {
     let mut list_col = column![].spacing(8).width(Length::Fill);
     if sorted_indices.is_empty() {
         list_col = list_col.push(
-            text("No friends added yet. Add friends in the Lobby using their sqf_ Friend ID.")
+            text(app.t("invite-friends-empty"))
                 .size(12)
                 .color(M3_ON_SURFACE_VARIANT),
         );
@@ -272,32 +306,32 @@ pub fn view_invite_friends_modal(app: &SquadApp) -> Element<'_, Message> {
                 .unwrap_or(friend.nickname.as_str());
             let in_this_room = app.is_friend_in_current_room(&friend.pub_key);
             let (status_label, status_color) = if in_this_room {
-                ("In This Room", M3_SUCCESS)
+                (app.t("friends-in-this-room"), M3_SUCCESS)
             } else {
                 match presence {
-                    Some(p) if p.in_room => ("In Voice Room", M3_WARNING),
-                    Some(_) => ("Online", M3_SUCCESS),
-                    None => ("Offline", M3_ON_SURFACE_VARIANT),
+                    Some(p) if p.in_room => (app.t("friends-in-voice-room"), M3_WARNING),
+                    Some(_) => (app.t("common-online"), M3_SUCCESS),
+                    None => (app.t("common-offline"), M3_ON_SURFACE_VARIANT),
                 }
             };
             let invited = app.invited_friends_session.contains(&friend.pub_key);
 
             let action_btn = if in_this_room {
-                button(text("In Room ✓").size(12))
+                button(text(app.t("friends-in-room-check")).size(12))
                     .padding([7, 14])
                     .style(pill_tonal_button)
             } else if invited {
-                button(text("Invited ✓").size(12))
+                button(text(app.t("friends-invited-check")).size(12))
                     .padding([7, 14])
                     .style(pill_success_button)
                     .on_press(Message::InviteFriendToParty(friend.pub_key))
             } else if online {
-                button(text("Invite").size(12))
+                button(text(app.t("friends-invite")).size(12))
                     .padding([7, 14])
                     .style(pill_primary_button)
                     .on_press(Message::InviteFriendToParty(friend.pub_key))
             } else {
-                button(text("Offline").size(12))
+                button(text(app.t("common-offline")).size(12))
                     .padding([7, 14])
                     .style(pill_tonal_button)
             };
@@ -334,10 +368,10 @@ pub fn view_invite_friends_modal(app: &SquadApp) -> Element<'_, Message> {
     let card = container(
         column![
             column![
-                text("Invite Friends to Party")
+                text(app.t("invite-friends-title"))
                     .size(18)
                     .color(M3_ON_SURFACE),
-                text("Send an end-to-end encrypted room invite to an online friend.")
+                text(app.t("invite-friends-sub"))
                     .size(12)
                     .color(M3_ON_SURFACE_VARIANT),
             ]
@@ -345,7 +379,7 @@ pub fn view_invite_friends_modal(app: &SquadApp) -> Element<'_, Message> {
             container(scrollable(list_col).height(Length::Fixed(300.0))).width(Length::Fill),
             row![
                 horizontal_space(),
-                button(text("Close").size(13))
+                button(text(app.t("common-close")).size(13))
                     .padding([10, 20])
                     .style(pill_tonal_button)
                     .on_press(Message::CloseInviteFriendsModal),
@@ -375,9 +409,9 @@ pub fn view_lan_password_modal<'a>(
 ) -> Element<'a, Message> {
     let mut unlock_btn = button(
         text(if app.lan_join_in_progress {
-            "Unlocking..."
+            app.t("common-connecting")
         } else {
-            "Unlock & Join"
+            app.t("lobby-unlock-join")
         })
         .size(13),
     )
@@ -392,9 +426,12 @@ pub fn view_lan_password_modal<'a>(
             avatar_circle(app.avatars.room_handle_for(&room.room_id), 44.0, false),
             column![
                 text(&room.room_name).size(18).color(M3_ON_SURFACE),
-                text(format!(
-                    "Host: {}  •  Protected LAN room (SPAKE2 E2EE)",
-                    room.host_nickname
+                text(app.tf(
+                    "lan-pw-host-meta",
+                    &[(
+                        "host",
+                        fluent_bundle::FluentValue::from(room.host_nickname.as_str())
+                    )],
                 ))
                 .size(12)
                 .color(M3_ON_SURFACE_VARIANT),
@@ -405,15 +442,22 @@ pub fn view_lan_password_modal<'a>(
         .spacing(12)
         .align_y(Vertical::Center),
         column![
-            text("Room Password").size(12).color(M3_ON_SURFACE_VARIANT),
+            text(app.t("lan-pw-label"))
+                .size(12)
+                .color(M3_ON_SURFACE_VARIANT),
             row![
-                text_input("Enter room password...", &app.lan_join_password_input)
-                    .on_input(Message::LanJoinPasswordChanged)
-                    .on_submit(Message::ConfirmJoinLockedLanRoom)
-                    .secure(!app.lan_join_password_visible)
-                    .padding(11)
-                    .size(13)
-                    .style(m3_text_input_style),
+                context_text_input(
+                    text_input(&app.t("lan-pw-ph"), &app.lan_join_password_input)
+                        .on_input(Message::LanJoinPasswordChanged)
+                        .on_submit(Message::ConfirmJoinLockedLanRoom)
+                        .secure(!app.lan_join_password_visible)
+                        .padding(11)
+                        .size(13)
+                        .style(m3_text_input_style),
+                    !app.lan_join_password_visible,
+                    app.lan_join_password_input.is_empty(),
+                    app.context_menu_labels(),
+                ),
                 with_tooltip(
                     button(icon(
                         if app.lan_join_password_visible {
@@ -426,11 +470,7 @@ pub fn view_lan_password_modal<'a>(
                     .padding([11, 12])
                     .style(pill_tonal_button)
                     .on_press(Message::ToggleLanJoinPasswordVisible),
-                    if app.lan_join_password_visible {
-                        "Hide password"
-                    } else {
-                        "Show password"
-                    },
+                    app.t("lan-pw-title"),
                     Position::Top,
                 ),
             ]
@@ -449,7 +489,7 @@ pub fn view_lan_password_modal<'a>(
     body = body.push(
         row![
             horizontal_space(),
-            button(text("Cancel").size(13))
+            button(text(app.t("common-cancel")).size(13))
                 .padding([10, 18])
                 .style(pill_tonal_button)
                 .on_press(Message::CloseLanPasswordModal),

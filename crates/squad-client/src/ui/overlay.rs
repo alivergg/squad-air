@@ -36,6 +36,7 @@ pub fn view_overlay(app: &SquadApp) -> Element<'_, Message> {
 
     let local_speaking = app.audio.is_local_speaking();
     let local_muted = app.audio.is_mic_muted() || app.audio.is_deafened();
+    let mute_label = app.t("overlay-mute");
     if !speaking_only || local_speaking {
         visible_count += 1;
         list_col = list_col.push(overlay_member_row(
@@ -44,6 +45,7 @@ pub fn view_overlay(app: &SquadApp) -> Element<'_, Message> {
             local_speaking,
             local_muted,
             opacity,
+            &mute_label,
         ));
     }
 
@@ -59,6 +61,7 @@ pub fn view_overlay(app: &SquadApp) -> Element<'_, Message> {
             stats.is_speaking,
             false,
             opacity,
+            &mute_label,
         ));
     }
 
@@ -85,6 +88,7 @@ fn overlay_avatar<'a>(
     is_speaking: bool,
     is_muted: bool,
     opacity: f32,
+    mute_label: &str,
 ) -> Element<'a, Message> {
     let base = iced_image(avatar_handle)
         .width(Length::Fixed(OVERLAY_AVATAR_SIZE))
@@ -93,7 +97,7 @@ fn overlay_avatar<'a>(
         .opacity(opacity);
 
     let ring_overlay: Element<'a, Message> = if is_muted {
-        let badge = container(text("MUTE").size(7).color(Color::from_rgba(
+        let badge = container(text(mute_label.to_string()).size(7).color(Color::from_rgba(
             1.0,
             1.0,
             1.0,
@@ -186,6 +190,7 @@ fn overlay_member_row<'a>(
     is_speaking: bool,
     is_muted: bool,
     opacity: f32,
+    mute_label: &str,
 ) -> Element<'a, Message> {
     let nick_color = if is_muted {
         Color::from_rgba(
@@ -206,7 +211,7 @@ fn overlay_member_row<'a>(
     };
 
     row![
-        overlay_avatar(avatar_handle, is_speaking, is_muted, opacity),
+        overlay_avatar(avatar_handle, is_speaking, is_muted, opacity, mute_label),
         text(nickname)
             .size(13)
             .color(nick_color)

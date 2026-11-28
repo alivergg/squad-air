@@ -67,8 +67,57 @@ pub fn format_friend_code(pub_key: &[u8; 32], nickname: &str) -> String {
     }
 }
 
+pub fn format_friend_share_url(pub_key: &[u8; 32], nickname: &str) -> String {
+    let code = format_friend_code(pub_key, nickname);
+    format!(
+        "https://squadair.app/add-friend#{}",
+        code.replacen('#', "%23", 1)
+    )
+}
+
+fn unwrap_friend_code_input(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let candidate = if let Some(rest) = lower
+        .strip_prefix("https://squadair.app/add-friend#")
+        .or_else(|| lower.strip_prefix("http://squadair.app/add-friend#"))
+    {
+        let offset = trimmed.len() - rest.len();
+        trimmed[offset..].to_string()
+    } else if let Some(rest) = lower
+        .strip_prefix("squad://add-friend/")
+        .or_else(|| lower.strip_prefix("squad://friend/"))
+    {
+        let offset = trimmed.len() - rest.len();
+        let inner = &trimmed[offset..];
+        if inner.to_ascii_lowercase().starts_with("sqf_") {
+            inner.to_string()
+        } else {
+            percent_decode_component(inner).unwrap_or_else(|| inner.to_string())
+        }
+    } else {
+        trimmed.to_string()
+    };
+
+    if !candidate.contains('#') {
+        if let Some(pos) = candidate.find("%23").or_else(|| {
+            candidate
+                .find("%23")
+                .or_else(|| candidate.to_ascii_lowercase().find("%23"))
+        }) {
+            let mut out = String::with_capacity(candidate.len());
+            out.push_str(&candidate[..pos]);
+            out.push('#');
+            out.push_str(&candidate[pos + 3..]);
+            return out;
+        }
+    }
+    candidate
+}
+
 pub fn parse_friend_code(input: &str) -> Result<([u8; 32], Option<String>), String> {
-    let trimmed = input.trim();
+    let unwrapped = unwrap_friend_code_input(input);
+    let trimmed = unwrapped.trim();
     if trimmed.len() > 256 {
         return Err("Friend code exceeds maximum length".to_string());
     }
@@ -591,6 +640,17 @@ mod tests {
 
         assert!(parse_friend_code("invalid_code").is_err());
         assert!(parse_friend_code("sqf_111").is_err());
+
+        let share_url = format_friend_share_url(&pub_bytes, "Swift Falcon #1");
+        assert!(share_url.starts_with("https://squadair.app/add-friend#sqf_"));
+        let (url_pk, url_nick) = parse_friend_code(&share_url).unwrap();
+        assert_eq!(url_pk, pub_bytes);
+        assert_eq!(url_nick.as_deref(), Some("Swift Falcon #1"));
+
+        let deep_link = format!("squad://add-friend/{}", code.replacen('#', "%23", 1));
+        let (dl_pk, dl_nick) = parse_friend_code(&deep_link).unwrap();
+        assert_eq!(dl_pk, pub_bytes);
+        assert_eq!(dl_nick.as_deref(), Some("Swift Falcon #1"));
     }
 
     #[test]
