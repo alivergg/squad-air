@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title data-i18n="addFriend.pageTitle">Add Friend — SquadAir</title>
+  <link rel="stylesheet" href="assets/css/main.css?v=20261124">
+  <script defer src="assets/js/i18n.js?v=20261128"></script>
+  <style>
+    .friend-page {
+      min-height: calc(100vh - 80px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+
+    .friend-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--bg-card, #222222);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .friend-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.75);
+      margin-bottom: 14px;
+    }
+
+    .friend-card h1 {
+      margin: 0 0 8px;
+      font-size: 1.65rem;
+      line-height: 1.25;
+    }
+
+    .friend-subtitle {
+      margin: 0 0 22px;
+      font-size: 0.95rem;
+      opacity: 0.72;
+    }
+
+    .friend-name {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0 0 10px;
+      word-break: break-word;
+    }
+
+    .friend-id-preview {
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9rem;
+      word-break: break-all;
+      margin-bottom: 22px;
+    }
+
+    .friend-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 26px;
+    }
+
+    .friend-actions .btn {
+      width: 100%;
+      justify-content: center;
+    }
+
+    .friend-divider {
+      border: 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      margin: 22px 0;
+    }
+
+    .friend-install-title {
+      margin: 0 0 12px;
+      font-size: 0.88rem;
+      opacity: 0.7;
+    }
+
+    .friend-install-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .friend-install-actions .btn {
+      flex: 1 1 170px;
+      justify-content: center;
+    }
+
+    .friend-privacy-note {
+      margin: 18px 0 0;
+      font-size: 0.78rem;
+      opacity: 0.55;
+      line-height: 1.45;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="site-logo">
+        <picture>
+          <source type="image/webp" srcset="assets/img/app-icon-64.webp">
+          <img src="assets/img/app-icon-64.png" width="28" height="28" class="brand-icon" alt="" aria-hidden="true">
+        </picture>
+        <span data-i18n="brand.name">SquadAir</span>
+      </a>
+      <div class="header-actions">
+        <div class="lang-switcher" role="group" aria-label="Language" data-i18n-aria="nav.langAria">
+          <button type="button" class="lang-btn caption-4" data-lang-btn="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="ru" aria-pressed="false">RU</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="uk" aria-pressed="false">UK</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="tr" aria-pressed="false">TR</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="pt-BR" aria-pressed="false">PT</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="friend-page">
+    <div class="container" style="display:flex;justify-content:center;">
+      <section id="valid-card" class="friend-card is-hidden" aria-live="polite">
+        <span class="friend-badge" data-i18n="addFriend.badge">Friend Invite</span>
+        <h1 data-i18n="addFriend.title">Add Friend in SquadAir</h1>
+        <p class="friend-subtitle" data-i18n="addFriend.subtitle">
+          Open this link in the SquadAir app or copy the Friend ID below.
+        </p>
+
+        <p id="friend-name" class="friend-name is-hidden"></p>
+        <div id="friend-id-preview" class="install-cmd-box friend-id-preview"></div>
+
+        <div class="friend-actions">
+          <a id="open-app-btn" class="btn btn--primary" href="#" data-i18n="addFriend.openApp">
+            Open in SquadAir
+          </a>
+          <button id="copy-id-btn" type="button" class="btn btn--secondary" data-i18n="addFriend.copyId">
+            Copy Friend ID
+          </button>
+        </div>
+
+        <hr class="friend-divider">
+
+        <p class="friend-install-title" data-i18n="addFriend.installPrompt">
+          Don't have SquadAir installed yet?
+        </p>
+        <div class="friend-install-actions">
+          <a
+            href="https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-android-arm64.apk"
+            class="btn btn--secondary"
+            data-i18n="addFriend.downloadAndroid"
+          >
+            Download Android APK
+          </a>
+          <a href="index.html#install" class="btn btn--secondary" data-i18n="addFriend.allDownloads">
+            All Platforms
+          </a>
+        </div>
+
+        <p class="friend-privacy-note" data-i18n="addFriend.zeroKnowledge">
+          Processed locally in your browser. Your friend's ID is never sent to a server.
+        </p>
+      </section>
+
+      <section id="invalid-card" class="friend-card is-hidden" aria-live="polite">
+        <span class="friend-badge" data-i18n="addFriend.errorBadge">SquadAir</span>
+        <h1 data-i18n="addFriend.invalidTitle">Invalid or missing Friend ID link</h1>
+        <p class="friend-subtitle" data-i18n="addFriend.invalidSubtitle">
+          Ask your friend to share a fresh QR code or SquadAir Friend ID link.
+        </p>
+        <div class="friend-actions" style="margin-bottom:0;">
+          <a href="index.html" class="btn btn--primary" data-i18n="addFriend.backHome">
+            Back to Home
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var validCard = document.getElementById("valid-card");
+      var invalidCard = document.getElementById("invalid-card");
+      var friendNameEl = document.getElementById("friend-name");
+      var friendIdPreviewEl = document.getElementById("friend-id-preview");
+      var openAppBtn = document.getElementById("open-app-btn");
+      var copyIdBtn = document.getElementById("copy-id-btn");
+
+      var currentFriendCode = "";
+      var copyResetTimer = null;
+
+      function shortenFriendId(baseId) {
+        if (baseId.length <= 24) {
+          return baseId;
+        }
+        return baseId.slice(0, 14) + "..." + baseId.slice(-6);
+      }
+
+      function parseHash(rawHash) {
+        if (!rawHash || rawHash.indexOf("sqf_") !== 0) {
+          return null;
+        }
+
+        var friendCode = rawHash.replace("%23", "#");
+        var sepIndex = friendCode.indexOf("#");
+        var baseId = sepIndex !== -1 ? friendCode.slice(0, sepIndex) : friendCode;
+
+        if (baseId.length <= 4) {
+          return null;
+        }
+
+        var nickname = "";
+        if (sepIndex !== -1) {
+          var rawNick = friendCode.slice(sepIndex + 1);
+          try {
+            nickname = decodeURIComponent(rawNick).trim();
+          } catch (_) {
+            nickname = rawNick.trim();
+          }
+        }
+
+        return {
+          friendCode: friendCode,
+          baseId: baseId,
+          nickname: nickname,
+          deepLink: "squad://add-friend/" + encodeURIComponent(friendCode)
+        };
+      }
+
+      function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            var ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            if (ok) {
+              resolve();
+            } else {
+              reject(new Error("Copy failed"));
+            }
+          } catch (err) {
+            document.body.removeChild(ta);
+            reject(err);
+          }
+        });
+      }
+
+      function render(autoRedirect) {
+        var hash = window.location.hash ? window.location.hash.slice(1) : "";
+        var parsed = parseHash(hash);
+
+        if (!parsed) {
+          currentFriendCode = "";
+          validCard.classList.add("is-hidden");
+          invalidCard.classList.remove("is-hidden");
+          return;
+        }
+
+        currentFriendCode = parsed.friendCode;
+        invalidCard.classList.add("is-hidden");
+        validCard.classList.remove("is-hidden");
+
+        if (parsed.nickname) {
+          friendNameEl.textContent = parsed.nickname;
+          friendNameEl.classList.remove("is-hidden");
+        } else {
+          friendNameEl.textContent = "";
+          friendNameEl.classList.add("is-hidden");
+        }
+
+        friendIdPreviewEl.textContent = shortenFriendId(parsed.baseId);
+        openAppBtn.setAttribute("href", parsed.deepLink);
+
+        if (autoRedirect) {
+          try {
+            window.location.href = parsed.deepLink;
+          } catch (_) {
+            // Fallback UI remains visible if the custom scheme is not handled.
+          }
+        }
+      }
+
+      function syncCopyLabel() {
+        var translated = window.SquadAirI18n && window.SquadAirI18n.t("addFriend.copyId");
+        var label = translated || copyIdBtn.getAttribute("data-default-label") || copyIdBtn.textContent;
+        copyIdBtn.setAttribute("data-default-label", label);
+        return label;
+      }
+
+      copyIdBtn.addEventListener("click", function () {
+        if (!currentFriendCode) {
+          return;
+        }
+        var defaultLabel = syncCopyLabel();
+        var copiedLabel = (window.SquadAirI18n && window.SquadAirI18n.t("common.copied")) || "Copied!";
+
+        copyToClipboard(currentFriendCode).then(function () {
+          copyIdBtn.textContent = copiedLabel;
+          if (copyResetTimer) {
+            clearTimeout(copyResetTimer);
+          }
+          copyResetTimer = setTimeout(function () {
+            copyIdBtn.textContent = syncCopyLabel();
+          }, 2000);
+        });
+      });
+
+      window.addEventListener("squadair:langchange", function () {
+        copyIdBtn.textContent = syncCopyLabel();
+      });
+
+      window.addEventListener("hashchange", function () {
+        render(false);
+      });
+
+      render(true);
+    })();
+  </script>
+</body>
+</html>
+

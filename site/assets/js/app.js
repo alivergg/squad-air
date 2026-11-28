@@ -4,6 +4,22 @@
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const liveAnnouncer = document.querySelector("[data-live-status]");
 
+  function tr(key, varsOrFallback, maybeFallback) {
+    if (window.SquadAirI18n && typeof window.SquadAirI18n.t === "function") {
+      return window.SquadAirI18n.t(key, varsOrFallback, maybeFallback);
+    }
+    const fallback = typeof varsOrFallback === "string" ? varsOrFallback : maybeFallback;
+    if (typeof fallback !== "string") return key;
+    if (varsOrFallback && typeof varsOrFallback === "object") {
+      return fallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, k) =>
+        Object.prototype.hasOwnProperty.call(varsOrFallback, k) && varsOrFallback[k] != null
+          ? String(varsOrFallback[k])
+          : match
+      );
+    }
+    return fallback;
+  }
+
   function announce(message) {
     if (!liveAnnouncer) return;
     liveAnnouncer.textContent = "";
@@ -121,6 +137,7 @@
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => updateNavLayout(true));
     }
+    window.addEventListener("squadair:langchange", () => updateNavLayout(true));
     updateNavLayout(true);
   }
 
@@ -202,34 +219,48 @@
 
     const specs = {
       windows: {
-        label: "Download for Windows (.exe)",
-        artifact: "SquadAir-Setup-windows-x86_64.exe · Standalone installer · Windows 10 & 11",
-        installLabel: "Install with Scoop (Windows):",
+        labelKey: "platform.windows.label",
+        labelDefault: "Download for Windows (.exe)",
+        artifactKey: "platform.windows.artifact",
+        artifactDefault: "SquadAir-Setup-windows-x86_64.exe · Standalone installer · Windows 10 & 11",
+        installLabelKey: "platform.windows.installLabel",
+        installLabelDefault: "Install with Scoop (Windows):",
         installCmd: "scoop bucket add squadair https://github.com/alivergg/scoop-bucket && scoop install squadair/squadair",
         name: "Windows",
       },
       macos: {
-        label: "Download for macOS (.pkg)",
-        artifact: "SquadAir-Installer-macos-arm64.pkg · Apple Silicon installer · macOS 13+",
-        installLabel: "Install with Homebrew (macOS arm64):",
+        labelKey: "platform.macos.label",
+        labelDefault: "Download for macOS (.pkg)",
+        artifactKey: "platform.macos.artifact",
+        artifactDefault: "SquadAir-Installer-macos-arm64.pkg · Apple Silicon installer · macOS 13+",
+        installLabelKey: "platform.macos.installLabel",
+        installLabelDefault: "Install with Homebrew (macOS arm64):",
         installCmd: "brew install --cask alivergg/tap/squadair",
         name: "macOS",
       },
       linux: {
-        label: "Download for Linux",
-        artifact: "Snap Store (squad-air) & native .deb / .rpm / Arch / .tar.gz · Linux x86_64",
-        installLabel: "Install from Snap Store (Linux):",
+        labelKey: "platform.linux.label",
+        labelDefault: "Download for Linux",
+        artifactKey: "platform.linux.artifact",
+        artifactDefault: "Snap Store (squad-air) & native .deb / .rpm / Arch / .tar.gz · Linux x86_64",
+        installLabelKey: "platform.linux.installLabel",
+        installLabelDefault: "Install from Snap Store (Linux):",
         installCmd: "sudo snap install squad-air",
         name: "Linux",
       },
       android: {
-        label: "Download for Android (.apk)",
-        artifact: "SquadAir-android-arm64.apk · Signed arm64-v8a APK · Android 8.0+",
-        installLabel: "Sideload via ADB (Android arm64-v8a):",
+        labelKey: "platform.android.label",
+        labelDefault: "Download for Android (.apk)",
+        artifactKey: "platform.android.artifact",
+        artifactDefault: "SquadAir-android-arm64.apk · Signed arm64-v8a APK · Android 8.0+",
+        installLabelKey: "platform.android.installLabel",
+        installLabelDefault: "Sideload via ADB (Android arm64-v8a):",
         installCmd: "adb install -r SquadAir-android-arm64.apk",
         name: "Android",
       },
     };
+
+    let currentPlatform = "windows";
 
     function detectPlatform() {
       const uaDataPlatform = (navigator.userAgentData?.platform || "").toLowerCase();
@@ -245,24 +276,29 @@
     }
 
     function applyPlatform(key, notify) {
-      const spec = specs[key] || specs.windows;
+      currentPlatform = specs[key] ? key : "windows";
+      const spec = specs[currentPlatform];
+      const translatedLabel = tr(spec.labelKey, spec.labelDefault);
+      const translatedArtifact = tr(spec.artifactKey, spec.artifactDefault);
+      const translatedInstallLabel = tr(spec.installLabelKey, spec.installLabelDefault);
+
       for (const el of labelNodes) {
-        el.textContent = spec.label;
+        el.textContent = translatedLabel;
       }
       for (const el of artifactNodes) {
-        el.textContent = spec.artifact;
+        el.textContent = translatedArtifact;
       }
       if (heroInstallLabel) {
-        heroInstallLabel.textContent = spec.installLabel;
+        heroInstallLabel.textContent = translatedInstallLabel;
       }
       if (heroInstallCmd) {
         heroInstallCmd.textContent = spec.installCmd;
       }
       for (const btn of osButtons) {
-        btn.setAttribute("aria-pressed", String(btn.dataset.osSwitch === key));
+        btn.setAttribute("aria-pressed", String(btn.dataset.osSwitch === currentPlatform));
       }
       if (notify) {
-        announce(`Selected ${spec.name} download target`);
+        announce(tr("platform.announceSelected", { name: spec.name }, `Selected ${spec.name} download target`));
       }
     }
 
@@ -271,6 +307,10 @@
         applyPlatform(btn.dataset.osSwitch, true);
       });
     }
+
+    window.addEventListener("squadair:langchange", () => {
+      applyPlatform(currentPlatform, false);
+    });
 
     applyPlatform(detectPlatform(), false);
   }
@@ -299,7 +339,9 @@
       button.removeAttribute("data-copied");
       button.removeAttribute("data-failed");
 
-      let message = ok ? "Copied" : "Copy failed";
+      let message = ok
+        ? tr("common.copied", "Copied")
+        : tr("common.copyFailed", "Copy failed");
       if (message === lastMessage) {
         message += "\u00A0";
       }
@@ -497,7 +539,11 @@
 
           btn.setAttribute("aria-pressed", String(isSpeaking));
           if (pill) {
-            pill.textContent = peer.muted ? "Muted" : isSpeaking ? "Speaking" : "Quiet";
+            pill.textContent = peer.muted
+              ? tr("hud.stateMuted", "Muted")
+              : isSpeaking
+                ? tr("hud.stateSpeaking", "Speaking")
+                : tr("hud.stateQuiet", "Quiet");
           }
         }
 
@@ -505,7 +551,9 @@
           muteBtn.setAttribute("aria-pressed", String(state.peers.self.muted));
           const muteLabel = muteBtn.querySelector("[data-mute-label]");
           if (muteLabel) {
-            muteLabel.textContent = state.peers.self.muted ? "Mic muted" : "Active";
+            muteLabel.textContent = state.peers.self.muted
+              ? tr("hud.micMuted", "Mic muted")
+              : tr("hud.micActive", "Active");
           }
         }
 
@@ -513,7 +561,9 @@
           speakingOnlyBtn.setAttribute("aria-pressed", String(state.speakingOnly));
           const filterLabel = speakingOnlyBtn.querySelector("[data-filter-label]");
           if (filterLabel) {
-            filterLabel.textContent = state.speakingOnly ? "On" : "Off";
+            filterLabel.textContent = state.speakingOnly
+              ? tr("hud.filterOn", "On")
+              : tr("hud.filterOff", "Off");
           }
         }
 
@@ -521,6 +571,8 @@
           emptyState.hidden = visibleCount > 0;
         }
       }
+
+      window.addEventListener("squadair:langchange", syncHud);
 
       for (const btn of peerButtons) {
         btn.addEventListener("click", () => {
@@ -582,15 +634,15 @@
             document.execCommand("copy");
             document.body.removeChild(ta);
           }
-          copyBtn.textContent = "Copied";
-          announce(`Copied demo voice code ${code} to clipboard`);
+          copyBtn.textContent = tr("hud.copied", "Copied");
+          announce(tr("hud.announceCopied", { code }, `Copied demo voice code ${code} to clipboard`));
           window.clearTimeout(resetTimer);
           resetTimer = window.setTimeout(() => {
-            copyBtn.textContent = "Copy code";
+            copyBtn.textContent = tr("hud.copyCode", "Copy code");
           }, 1800);
         } catch {
           copyBtn.textContent = "482-910";
-          announce(`Copy failed. Demo code is ${code}`);
+          announce(tr("hud.announceCopyFailed", { code }, `Copy failed. Demo code is ${code}`));
         }
       });
     }
@@ -700,35 +752,43 @@
     const heading = document.querySelector("[data-tagline-reveal]");
     if (!heading) return;
 
-    const rawLines = (heading.getAttribute("data-tagline-lines") || heading.textContent || "").split("|");
-    heading.textContent = "";
+    let words = [];
 
-    const words = [];
-    rawLines.forEach((line, lineIdx) => {
-      const tokens = line.trim().split(/\s+/);
-      tokens.forEach((token, idx) => {
-        const span = document.createElement("span");
-        span.className = "reveal-word";
-        if (prefersReducedMotion) span.classList.add("is-lit");
-        span.textContent = token;
-        heading.appendChild(span);
-        words.push(span);
-        if (idx < tokens.length - 1) {
-          heading.appendChild(document.createTextNode(" "));
+    function renderWords() {
+      const rawLines = (heading.getAttribute("data-tagline-lines") || heading.textContent || "").split("|");
+      heading.textContent = "";
+      words = [];
+
+      rawLines.forEach((line, lineIdx) => {
+        const tokens = line.trim().split(/\s+/);
+        tokens.forEach((token, idx) => {
+          const span = document.createElement("span");
+          span.className = "reveal-word";
+          if (prefersReducedMotion) span.classList.add("is-lit");
+          span.textContent = token;
+          heading.appendChild(span);
+          words.push(span);
+          if (idx < tokens.length - 1) {
+            heading.appendChild(document.createTextNode(" "));
+          }
+        });
+        if (lineIdx < rawLines.length - 1) {
+          heading.appendChild(document.createElement("br"));
         }
       });
-      if (lineIdx < rawLines.length - 1) {
-        heading.appendChild(document.createElement("br"));
-      }
-    });
+    }
 
-    if (prefersReducedMotion || !words.length) return;
+    renderWords();
 
     let rafId = 0;
     let isVisible = false;
 
     function updateWords() {
       rafId = 0;
+      if (prefersReducedMotion || !words.length) {
+        for (const word of words) word.classList.add("is-lit");
+        return;
+      }
       const rect = heading.getBoundingClientRect();
       const vh = window.innerHeight || 800;
       const start = vh * 0.84;
@@ -740,6 +800,13 @@
         words[i].classList.toggle("is-lit", i < litCount);
       }
     }
+
+    window.addEventListener("squadair:langchange", () => {
+      renderWords();
+      updateWords();
+    });
+
+    if (prefersReducedMotion || !words.length) return;
 
     function onScroll() {
       if (!isVisible || rafId) return;

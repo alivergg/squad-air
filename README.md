@@ -27,6 +27,7 @@
 <p align="center">
   <a href="https://squadair.app/"><strong>Website (squadair.app)</strong></a> •
   <a href="#why-squadair">Why SquadAir?</a> •
+  <a href="#built-for-pc-clubs-bootcamps--lan-parties">PC Clubs &amp; LAN Mode</a> •
   <a href="#benchmarks">Benchmarks</a> •
   <a href="#features">Features</a> •
   <a href="#architecture">Architecture</a> •
@@ -47,8 +48,19 @@
    Share monitors or individual game windows at **720p / 1080p / Native** and **30 / 60 FPS** with **DXGI Desktop Duplication** + `timeBeginPeriod(1)` on Windows and persistent **CoreGraphics** `CGBitmapContext` capture on macOS. A decoupled capture/encode pipeline, 4-lane parallel stripe codec (`IDR_MODE_JPEG_STRIPED`), atomic frame-tile coherency (zero stale checkerboard artifacts in high-motion shooters), interleaved XOR-FEC, and a direct `wgpu::Texture` fragment shader deliver smooth 60 FPS playback with **0% capture/encode load** when nobody is watching.
 3. **True Zero-Knowledge Privacy (No Accounts, No Phone Numbers, No Logs):**
    No emails, no tokens, no server databases. Every voice packet, video fragment, chat message, and file chunk is encrypted end-to-end with `ChaCha20-Poly1305` (keys derived via `BLAKE3` from a 256-bit client-side room secret). The `1.7 MB` `squad-rendezvous` coordinator holds only ephemeral peer coordinates, friend presence, and PAKE handshakes in RAM with strict TTL eviction.
-4. **2-Second Squad Connect (Without Alt-Tabbing to Messengers):**
-   Read a **6-digit voice code** (`482-910`) over CS2/Valorant in-game voice (brute-force hardened via `SPAKE2` + server rate limiting), click a friend in your **`X25519` Friends Sidebar** to ring them in 1 click, invite extra teammates into an active room with **Invite to Party**, click **Join** under **LAN Rooms Nearby** (optionally protected with a LAN `SPAKE2` room password), or paste an encrypted `squad://` deep link.
+4. **2-Second Squad Connect &amp; Instant LAN Rooms (Without Alt-Tabbing to Messengers):**
+   Read a **6-digit voice code** (`482-910`) over CS2/Valorant in-game voice (brute-force hardened via `SPAKE2` + server rate limiting), click a friend in your **`X25519` Friends Sidebar** (or scan their **QR Friend ID** App Link) to add &amp; ring in 1 click, invite teammates mid-match with **Invite to Party**, click **Join** under **LAN Rooms Nearby** (open or with an optional LAN `SPAKE2` password — every PC on the local network sees the room immediately), or paste an encrypted `squad://` deep link.
+
+---
+
+## Built for PC Clubs, Bootcamps &amp; LAN Parties
+
+Running a 5-stack in an internet cafe, collegiate esports arena, or weekend bootcamp? SquadAir requires **no Steam/Discord logins, no personal emails, and no internet connection** to run studio-grade team comms:
+
+- **Instant Subnet Visibility:** Click **Host LAN Room** once — every SquadAir client on the local network sees your room immediately under **LAN Rooms Nearby** without typing IP addresses, ports, or invite URLs.
+- **Open or Password-Protected (`SPAKE2`):** Create an open lobby for casual mix matches or add an optional **LAN Password** so only your team joins private scrims &amp; strat talks.
+- **Sub-Millisecond `< 1 ms` Audio &amp; 1080p60 Comms + Host Failover:** Voice and screen streams travel directly across the local switch at 10 ms Opus cadence. If the host PC closes SquadAir or reboots, another player promotes automatically without dropping the squad.
+- **Zero-Cleanup Shared PCs:** Because there are zero accounts and zero browser caches holding personal sessions, players can deploy via `SquadAir-Setup-windows-x86_64.exe /S` (or `scoop` / `winget`), scrim cleanly, and leave zero credentials behind.
 
 ---
 
@@ -168,15 +180,15 @@ flowchart LR
 - **Direct `wgpu::Texture` Shader Presentation:** Remote streams and local preview upload frames into a single persistent GPU texture via `queue.write_texture` inside a custom `iced::widget::shader` WGSL pass, avoiding per-frame RGBA texture-atlas thrashing.
 - **Resilient Transport & Codec Negotiation:** Dedicated `LargeReplayWindow` (2048 packets), batched UDP reads (up to 32 datagrams/wakeup), paced 16-packet TX bursts, interleaved XOR-FEC across groups, strict IDR keyframe gating, **H.264 / H.265** selection with automatic viewer fallback, and **stream audio sharing** (`0%–200%` viewer slider).
 
-### 2-Second Connect: `X25519` Friends, `SPAKE2` 6-Digit Codes & LAN Mode
-- **Decentralized `X25519` Friends:** Share your permanent Friend ID (`sqf_...`), see live online / in-room badges via stateless RAM presence pings, ring friends with a popup **Incoming Call** modal, or pull teammates mid-match via **Invite to Party**.
+### 2-Second Connect: `X25519` Friends, QR Invites, `SPAKE2` 6-Digit Codes &amp; LAN Mode
+- **Decentralized `X25519` Friends &amp; QR App Links:** Share your permanent Friend ID (`sqf_...`) or show a scannable **QR code** (`https://squadair.app/add-friend#...`) right from the lobby or Settings, see live online/in-room badges via stateless RAM presence pings, ring friends with a popup **Incoming Call** modal, or pull teammates mid-match via **Invite to Party**.
 - **6-Digit Voice Codes (`SPAKE2`):** Generate an ephemeral `482-910` room code backed by server rate limiting and a `SPAKE2` PAKE exchange so even the coordinator never learns the room secret.
-- **Zero-Config LAN Rooms & Host Migration:** Click **Host LAN Room** (with optional **LAN Password** protected by `SPAKE2`) to run an embedded coordinator inside the client and broadcast over UDP LAN discovery. If the host disconnects, a remaining peer promotes automatically without dropping the squad.
+- **Zero-Config LAN Rooms &amp; Host Migration (PC Clubs &amp; Bootcamps):** Click **Host LAN Room** (open or protected with an optional **LAN Password** via `SPAKE2`) to run an embedded coordinator inside the client and broadcast over UDP LAN discovery — every player on the same subnet sees it right away and joins in 1 click without internet or accounts. If the host disconnects, a remaining peer promotes automatically without dropping the squad.
 
-### E2EE Room Chat & Mini-Swarm File Sharing
-- **Encrypted Chat & Persistence:** Up to 30 recent messages per room encrypted with the room key on local disk (`0600` permissions) and synced seamlessly when peers join.
-- **Instant Clipboard Screenshots & Swarm Transfers:** Paste images directly with `Ctrl/Cmd+V` (auto-inline preview under `200 KB` with click-to-zoom fullscreen lightbox), or transfer larger files in `1024`-byte BitTorrent-style swarm chunks verified by `BLAKE3`.
-- **Saved Channels & Layout-Independent Shortcuts:** Bookmark rooms by custom name (`Saved Channels`) and copy/paste cleanly regardless of OS keyboard layout.
+### E2EE Room Chat, Clickable Links &amp; Mini-Swarm File Sharing
+- **Encrypted Chat, Clickable Links &amp; Right-Click Menus:** Up to 30 recent messages per room encrypted with the room key on local disk (`0600` permissions) and synced seamlessly when peers join, with clickable `https://` / `http://` / `squad://` links in chat and native right-click copy/paste/select-all menus on desktop inputs.
+- **Instant Clipboard Screenshots &amp; Swarm Transfers:** Paste images directly with `Ctrl/Cmd+V` (auto-inline preview under `200 KB` with click-to-zoom fullscreen lightbox), or transfer larger files in `1024`-byte BitTorrent-style swarm chunks verified by `BLAKE3`.
+- **Saved Channels &amp; 10-Language Native UI:** Bookmark rooms by custom name (`Saved Channels`), copy/paste cleanly regardless of OS keyboard layout, and run natively localized across **10 languages** (`English`, `Русский`, `Українська`, `Türkçe`, `Português (BR)`, `한국어`, `Español (LATAM)`, `简体中文`, `Polski`, `Қазақша`) with automatic system locale detection.
 
 ### Identity, Click-Through Overlay & Auto-Updater
 - **BLAKE3 Visual Identities:** Deterministic 5x5 Identicons generated per `client_uuid`, optional custom `128x128` P2P-cached avatars, and deterministic room avatars.

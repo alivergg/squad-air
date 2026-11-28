@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SquadAir — Ultra-Light P2P Voice Chat &amp; 1080p60 Screen Share (Zero Accounts)</title>
+  <title data-i18n="meta.title">SquadAir — Ultra-Light P2P Voice Chat &amp; 1080p60 Screen Share (Zero Accounts)</title>
   <meta name="description" content="SquadAir (squadair) is a native Rust P2P voice chat and free 1080p60 screen share app using under 50 MB RAM with ChaCha20-Poly1305 E2EE and zero accounts.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="thumbnail" content="https://squadair.app/assets/img/thumb-square.png">
@@ -42,6 +42,7 @@
   <meta name="twitter:image" content="https://squadair.app/assets/img/og-cover.png">
 
   <link rel="stylesheet" href="assets/css/main.css?v=20261124">
+  <script defer src="assets/js/i18n.js?v=20261128"></script>
   <script defer src="assets/js/app.js?v=20261124"></script>
 
   <script type="application/ld+json">
@@ -155,7 +156,7 @@
   </script>
 </head>
 <body>
-  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <a href="#main-content" class="skip-link visually-hidden" data-i18n="nav.skip">Skip to main content</a>
   <div class="visually-hidden" aria-live="polite" data-live-status></div>
 
   <header class="site-header">
@@ -168,7 +169,7 @@
         <span>SquadAir</span>
       </a>
 
-      <nav class="site-nav" aria-label="Primary">
+      <nav class="site-nav" aria-label="Primary" data-i18n-aria="nav.primaryAria">
         <button
           class="menu-button button-sm"
           type="button"
@@ -179,20 +180,28 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16"/>
           </svg>
-          <span>Menu</span>
+          <span data-i18n="nav.menu">Menu</span>
         </button>
 
         <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="#features" class="body-5">Features</a></li>
-          <li><a href="#interface" class="body-5">Interface</a></li>
-          <li><a href="#benchmarks" class="body-5">Benchmarks</a></li>
-          <li><a href="#architecture" class="body-5">Architecture</a></li>
-          <li><a href="#install" class="body-5">Install</a></li>
-          <li><a href="#first-run" class="body-5">First Run &amp; FAQ</a></li>
+          <li><a href="#features" class="body-5" data-i18n="nav.features">Features</a></li>
+          <li><a href="#interface" class="body-5" data-i18n="nav.interface">Interface</a></li>
+          <li><a href="#benchmarks" class="body-5" data-i18n="nav.benchmarks">Benchmarks</a></li>
+          <li><a href="#architecture" class="body-5" data-i18n="nav.architecture">Architecture</a></li>
+          <li><a href="#lan-clubs" class="body-5" data-i18n="nav.lanClubs">LAN &amp; Clubs</a></li>
+          <li><a href="#install" class="body-5" data-i18n="nav.install">Install</a></li>
+          <li><a href="#first-run" class="body-5" data-i18n="nav.faq">First Run &amp; FAQ</a></li>
         </ul>
       </nav>
 
       <div class="header-actions">
+        <div class="lang-switcher" role="group" aria-label="Language" data-i18n-aria="nav.langAria">
+          <button type="button" class="lang-btn caption-4" data-lang-btn="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="ru" aria-pressed="false">RU</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="uk" aria-pressed="false">UK</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="tr" aria-pressed="false">TR</button>
+          <button type="button" class="lang-btn caption-4" data-lang-btn="pt-BR" aria-pressed="false">PT</button>
+        </div>
         <a
           href="https://github.com/alivergg/squad-air"
           class="nav-github-link body-5"
@@ -203,7 +212,7 @@
           </svg>
           <span>alivergg/squad-air</span>
         </a>
-        <a href="https://github.com/alivergg/squad-air/releases/latest" class="btn btn--primary button-sm">
+        <a href="https://github.com/alivergg/squad-air/releases/latest" class="btn btn--primary button-sm" data-i18n="nav.download">
           Download
         </a>
       </div>
@@ -216,14 +225,14 @@
         <div class="hero-copy">
           <div class="section-kicker caption-1 hero-anim" style="--hero-delay: 0ms;">
             <span class="status-led" aria-hidden="true"></span>
-            <span>Native Rust client and stateless coordinator</span>
+            <span data-i18n="hero.kicker">Native Rust client and stateless coordinator</span>
           </div>
 
-          <h1 id="main-content" class="heading-1 hero-title hero-anim" style="--hero-delay: 70ms;" tabindex="-1">
+          <h1 id="main-content" class="heading-1 hero-title hero-anim" style="--hero-delay: 70ms;" tabindex="-1" data-i18n-html="hero.title">
             P2P voice and 1080p60<br>without the FPS tax
           </h1>
 
-          <p class="hero-sub hero-anim" style="--hero-delay: 140ms;">
+          <p class="hero-sub hero-anim" style="--hero-delay: 140ms;" data-i18n-html="hero.sub">
             SquadAir (<span class="mono-num">squadair</span>) sends encrypted 10 ms Opus voice, 60 fps screen shares, and swarm files directly between teammates over one UDP socket. No Chromium shell, no accounts, and no central media server.
           </p>
 
@@ -243,6 +252,7 @@
                 href="https://apps.microsoft.com/detail/9PH8NXTQMC73"
                 class="btn btn--secondary btn--lg button-md"
                 rel="noopener"
+                data-i18n="hero.msStore"
               >
                 Microsoft Store ($1.99)
               </a>
@@ -251,19 +261,20 @@
                 href="https://github.com/alivergg/squad-air"
                 class="btn btn--secondary btn--lg button-md"
                 rel="noopener"
+                data-i18n="hero.viewSource"
               >
                 View Source on GitHub
               </a>
             </div>
 
             <div class="os-switcher">
-              <div class="os-pill-group" role="group" aria-label="Select download platform">
+              <div class="os-pill-group" role="group" aria-label="Select download platform" data-i18n-aria="hero.selectPlatformAria">
                 <button type="button" class="os-btn caption-4" data-os-switch="windows" aria-pressed="true">Windows</button>
                 <button type="button" class="os-btn caption-4" data-os-switch="macos" aria-pressed="false">macOS</button>
                 <button type="button" class="os-btn caption-4" data-os-switch="linux" aria-pressed="false">Linux</button>
                 <button type="button" class="os-btn caption-4" data-os-switch="android" aria-pressed="false">Android</button>
               </div>
-              <a href="https://github.com/alivergg/squad-air/releases" class="caption-2 text-secondary">All releases</a>
+              <a href="https://github.com/alivergg/squad-air/releases" class="caption-2 text-secondary" data-i18n="hero.allReleases">All releases</a>
             </div>
 
             <p class="caption-2 text-muted mono-num" data-download-artifact>
@@ -273,12 +284,12 @@
             <div class="hero-quick-install">
               <div class="hero-quick-head">
                 <span class="caption-4 text-secondary" data-hero-install-label>Install with Scoop (Windows):</span>
-                <a href="#install" class="caption-4">All package channels</a>
+                <a href="#install" class="caption-4" data-i18n="hero.allChannels">All package channels</a>
               </div>
               <div class="install-cmd-box">
                 <code id="cmd-hero-install" class="install-code mono-num" data-hero-install-cmd>scoop bucket add squadair https://github.com/alivergg/scoop-bucket &amp;&amp; scoop install squadair/squadair</code>
                 <span class="copy-wrap">
-                  <button type="button" class="copy-btn" command="--copy" commandfor="cmd-hero-install" aria-label="Copy quick install command">
+                  <button type="button" class="copy-btn" command="--copy" commandfor="cmd-hero-install" aria-label="Copy quick install command" data-i18n-aria="hero.copyCmdAria">
                     <svg class="icon-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="9" y="9" width="13" height="13" rx="2"/>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
@@ -292,32 +303,32 @@
               </div>
             </div>
 
-            <p class="hero-proof caption-1">
+            <p class="hero-proof caption-1" data-i18n="hero.proof">
               Open Source (GNU AGPLv3) · Zero Accounts · Windows, macOS, Linux &amp; Android
             </p>
           </div>
         </div>
 
-        <aside class="hero-facts-rack hero-anim" style="--hero-delay: 260ms;" aria-label="SquadAir measured runtime specifications">
+        <aside class="hero-facts-rack hero-anim" style="--hero-delay: 260ms;" aria-label="SquadAir measured runtime specifications" data-i18n-aria="hero.rackAria">
           <div class="rack-stat">
-            <span class="caption-4 text-muted">Active call + 1080p60</span>
+            <span class="caption-4 text-muted" data-i18n="hero.rack.ramLabel">Active call + 1080p60</span>
             <span class="rack-stat-value rack-stat-value--green mono-num">~48 MB</span>
-            <span class="caption-5 text-secondary">~3.5–6 MB trimmed in tray</span>
+            <span class="caption-5 text-secondary" data-i18n="hero.rack.ramNote">~3.5–6 MB trimmed in tray</span>
           </div>
           <div class="rack-stat">
-            <span class="caption-4 text-muted">Audio frame cadence</span>
-            <span class="rack-stat-value mono-num">10 ms</span>
+            <span class="caption-4 text-muted" data-i18n="hero.rack.audioLabel">Audio frame cadence</span>
+            <span class="rack-stat-value mono-num" data-i18n="hero.rack.audioVal">10 ms</span>
             <span class="caption-5 text-secondary">48 kHz Opus + RNNoise + AEC3</span>
           </div>
           <div class="rack-stat">
-            <span class="caption-4 text-muted">Media transport</span>
+            <span class="caption-4 text-muted" data-i18n="hero.rack.transportLabel">Media transport</span>
             <span class="rack-stat-value mono-num">E2EE UDP</span>
             <span class="caption-5 text-secondary">ChaCha20-Poly1305 AEAD</span>
           </div>
           <div class="rack-stat">
-            <span class="caption-4 text-muted">Coordinator server</span>
+            <span class="caption-4 text-muted" data-i18n="hero.rack.serverLabel">Coordinator server</span>
             <span class="rack-stat-value mono-num">2.7 MB RSS</span>
-            <span class="caption-5 text-secondary">Zero database, 15s presence TTL</span>
+            <span class="caption-5 text-secondary" data-i18n="hero.rack.serverNote">Zero database, 15s presence TTL</span>
           </div>
         </aside>
       </div>
@@ -326,11 +337,11 @@
       <div id="interface" class="showcase-wrap">
         <div class="showcase-toolbar">
           <div>
-            <h2 class="heading-4">Native desktop workspace and live overlay</h2>
-            <p class="body-6 text-secondary">Switch between the active voice room and the instant lobby. Click any callout to inspect where each subsystem lives.</p>
+            <h2 class="heading-4" data-i18n="interface.heading">Native desktop workspace and live overlay</h2>
+            <p class="body-6 text-secondary" data-i18n="interface.sub">Switch between the active voice room and the instant lobby. Click any callout to inspect where each subsystem lives.</p>
           </div>
 
-          <div class="tablist" role="tablist" aria-label="SquadAir interface views" data-tablist>
+          <div class="tablist" role="tablist" aria-label="SquadAir interface views" data-i18n-aria="interface.tablistAria" data-tablist>
             <button
               type="button"
               role="tab"
@@ -339,6 +350,7 @@
               aria-selected="true"
               data-panel-target="panel-room"
               tabindex="0"
+              data-i18n="interface.tabRoom"
             >
               Active Squad Room
             </button>
@@ -350,6 +362,7 @@
               aria-selected="false"
               data-panel-target="panel-lobby"
               tabindex="-1"
+              data-i18n="interface.tabLobby"
             >
               Lobby &amp; Quick Connect
             </button>
@@ -380,34 +393,34 @@
               <div class="callout-column" aria-label="Active room interface callouts">
                 <button type="button" class="callout-btn" data-callout-btn data-box="1.0,13.85,52.85,38.0" aria-pressed="true">
                   <div class="callout-head">
-                    <span class="title-4">1080p 60 FPS GPU stream viewer</span>
+                    <span class="title-4" data-i18n="interface.roomCallout1.title">1080p 60 FPS GPU stream viewer</span>
                     <span class="callout-index caption-4 mono-num">01</span>
                   </div>
-                  <p class="body-6 text-secondary">Uploads frames straight into a persistent <span class="mono-num">wgpu::Texture</span> fragment shader with independent stream audio volume and zero capture load when unwatched.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.roomCallout1.desc">Uploads frames straight into a persistent <span class="mono-num">wgpu::Texture</span> fragment shader with independent stream audio volume and zero capture load when unwatched.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="1.0,53.2,52.85,37.65" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">Voice telemetry &amp; 5x5 identicons</span>
+                    <span class="title-4" data-i18n="interface.roomCallout2.title">Voice telemetry &amp; 5x5 identicons</span>
                     <span class="callout-index caption-4 mono-num">02</span>
                   </div>
-                  <p class="body-6 text-secondary">Live speaking LED border, <span class="mono-num">P2P · 6 ms · +10ms buf</span> jitter telemetry, and deterministic <span class="mono-num">BLAKE3</span> avatars with <span class="mono-num">0%–200%</span> per-peer gain.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.roomCallout2.desc">Live speaking LED border, <span class="mono-num">P2P · 6 ms · +10ms buf</span> jitter telemetry, and deterministic <span class="mono-num">BLAKE3</span> avatars with <span class="mono-num">0%–200%</span> per-peer gain.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="54.9,13.85,44.05,77.0" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">Encrypted chat &amp; clipboard screenshots</span>
+                    <span class="title-4" data-i18n="interface.roomCallout3.title">Encrypted chat &amp; clipboard screenshots</span>
                     <span class="callout-index caption-4 mono-num">03</span>
                   </div>
-                  <p class="body-6 text-secondary">Paste screenshots with <kbd class="keycap">Ctrl/Cmd+V</kbd> for inline preview under <span class="mono-num">200 KB</span> or share files in <span class="mono-num">1024 B</span> <span class="mono-num">BLAKE3</span>-verified swarm chunks.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.roomCallout3.desc">Paste screenshots with <kbd class="keycap">Ctrl/Cmd+V</kbd> for inline preview under <span class="mono-num">200 KB</span> or share files in <span class="mono-num">1024 B</span> <span class="mono-num">BLAKE3</span>-verified swarm chunks.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="54.0,5.2,44.8,7.1" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">6-Digit code &amp; party invites</span>
+                    <span class="title-4" data-i18n="interface.roomCallout4.title">6-Digit code &amp; party invites</span>
                     <span class="callout-index caption-4 mono-num">04</span>
                   </div>
-                  <p class="body-6 text-secondary">Bookmark rooms locally, pull friends mid-match with Invite Friends, or generate a rate-limited 6-digit <span class="mono-num">SPAKE2</span> room code.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.roomCallout4.desc">Bookmark rooms locally, pull friends mid-match with Invite Friends, or generate a rate-limited 6-digit <span class="mono-num">SPAKE2</span> room code.</p>
                 </button>
               </div>
             </div>
@@ -436,34 +449,34 @@
               <div class="callout-column" aria-label="Lobby interface callouts">
                 <button type="button" class="callout-btn" data-callout-btn data-box="21.3,14.3,43.9,15.7" aria-pressed="true">
                   <div class="callout-head">
-                    <span class="title-4">Quick 6-digit SPAKE2 voice code</span>
+                    <span class="title-4" data-i18n="interface.lobbyCallout1.title">Quick 6-digit SPAKE2 voice code</span>
                     <span class="callout-index caption-4 mono-num">01</span>
                   </div>
-                  <p class="body-6 text-secondary">Dictate <span class="mono-num">482-910</span> in game voice. <span class="mono-num">SPAKE2</span> derives an ephemeral session key so even the coordinator never sees your room secret.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.lobbyCallout1.desc">Dictate <span class="mono-num">482-910</span> in game voice. <span class="mono-num">SPAKE2</span> derives an ephemeral session key so even the coordinator never sees your room secret.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="21.3,31.8,43.9,28.45" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">Private internet &amp; zero-config LAN rooms</span>
+                    <span class="title-4" data-i18n="interface.lobbyCallout2.title">Private internet &amp; zero-config LAN rooms</span>
                     <span class="callout-index caption-4 mono-num">02</span>
                   </div>
-                  <p class="body-6 text-secondary">Create an encrypted <span class="mono-num">squad://</span> link in one click or host a password-protected LAN room with automatic host failover.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.lobbyCallout2.desc">Create an encrypted <span class="mono-num">squad://</span> link in one click or host a password-protected LAN room with automatic host failover.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="67.75,5.15,31.2,93.2" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">Decentralized X25519 friends directory</span>
+                    <span class="title-4" data-i18n="interface.lobbyCallout3.title">Decentralized X25519 friends directory</span>
                     <span class="callout-index caption-4 mono-num">03</span>
                   </div>
-                  <p class="body-6 text-secondary">Stored locally in <span class="mono-num">friends.json</span>. Ring teammates via encrypted friend invites using your <span class="mono-num">sqf_</span> public identity key.</p>
+                  <p class="body-6 text-secondary" data-i18n-html="interface.lobbyCallout3.desc">Stored locally in <span class="mono-num">friends.json</span>. Ring teammates via encrypted friend invites using your <span class="mono-num">sqf_</span> public identity key.</p>
                 </button>
 
                 <button type="button" class="callout-btn" data-callout-btn data-box="1.0,5.15,17.8,93.2" aria-pressed="false">
                   <div class="callout-head">
-                    <span class="title-4">Saved channels &amp; local profile</span>
+                    <span class="title-4" data-i18n="interface.lobbyCallout4.title">Saved channels &amp; local profile</span>
                     <span class="callout-index caption-4 mono-num">04</span>
                   </div>
-                  <p class="body-6 text-secondary">Rejoin saved squad rooms immediately without retyping links or logging into any third-party account.</p>
+                  <p class="body-6 text-secondary" data-i18n="interface.lobbyCallout4.desc">Rejoin saved squad rooms immediately without retyping links or logging into any third-party account.</p>
                 </button>
               </div>
             </div>
@@ -499,7 +512,7 @@
                   </svg>
                   <span class="hud-mute-tag mono-num">MUTE</span>
                 </div>
-                <span class="hud-name">SquadAir (You)</span>
+                <span class="hud-name" data-i18n="hud.selfName">SquadAir (You)</span>
               </div>
 
               <div class="hud-row" data-hud-row="viper">
@@ -528,7 +541,7 @@
                 <span class="hud-name">FrostLynx-412</span>
               </div>
 
-              <div class="hud-empty-state caption-4" data-hud-empty hidden>
+              <div class="hud-empty-state caption-4" data-hud-empty hidden data-i18n="hud.empty">
                 No active speakers
               </div>
             </div>
@@ -536,15 +549,15 @@
 
           <div class="hud-controls-rack">
             <div>
-              <h3 class="heading-5">Click-through in-game HUD</h3>
-              <p class="body-6 text-secondary">
+              <h3 class="heading-5" data-i18n="hud.heading">Click-through in-game HUD</h3>
+              <p class="body-6 text-secondary" data-i18n-html="hud.sub">
                 Rendered in the left-center safe zone using native Win32 <span class="mono-num">WS_EX_TRANSPARENT</span> and macOS AppKit <span class="mono-num">ignoresMouseEvents</span> so clicks pass straight into your crosshair.
               </p>
             </div>
 
-            <div class="hud-peer-toggles" aria-label="Toggle simulated squad speakers">
+            <div class="hud-peer-toggles" aria-label="Toggle simulated squad speakers" data-i18n-aria="hud.peerTogglesAria">
               <button type="button" class="hud-toggle-btn body-5" data-hud-peer="self" aria-pressed="true">
-                <span>SquadAir (You)</span>
+                <span data-i18n="hud.selfName">SquadAir (You)</span>
                 <span class="caption-4 mono-num text-secondary" data-peer-state>Speaking</span>
               </button>
               <button type="button" class="hud-toggle-btn body-5" data-hud-peer="viper" aria-pressed="false">
@@ -559,20 +572,20 @@
 
             <div class="hud-switch-row">
               <button type="button" class="btn btn--quiet button-sm" data-hud-mute aria-pressed="false">
-                <span>Push-to-Mute</span>
+                <span data-i18n="hud.pushToMute">Push-to-Mute</span>
                 <kbd class="keycap">KeyV</kbd>
                 <span class="caption-4 text-muted" data-mute-label>Active</span>
               </button>
 
               <button type="button" class="btn btn--quiet button-sm" data-hud-speaking-only aria-pressed="false">
-                <span>Speaking only</span>
+                <span data-i18n="hud.speakingOnly">Speaking only</span>
                 <span class="caption-4 text-muted" data-filter-label>Off</span>
               </button>
             </div>
 
             <label class="hud-range-label">
               <span class="hud-range-head">
-                <span class="caption-1">Overlay opacity</span>
+                <span class="caption-1" data-i18n="hud.opacity">Overlay opacity</span>
                 <span class="caption-4 mono-num text-secondary" data-hud-opacity-val>88%</span>
               </span>
               <input type="range" min="30" max="100" value="88" data-hud-opacity>
@@ -580,10 +593,10 @@
 
             <div class="code-copy-box">
               <div>
-                <span class="caption-5 text-muted">Demo 6-digit SPAKE2 voice code</span>
+                <span class="caption-5 text-muted" data-i18n="hud.demoCodeLabel">Demo 6-digit SPAKE2 voice code</span>
                 <div class="voice-code-val mono-num">482-910</div>
               </div>
-              <button type="button" class="btn btn--secondary button-sm" data-copy-code="482-910">
+              <button type="button" class="btn btn--secondary button-sm" data-copy-code="482-910" data-i18n="hud.copyCode">
                 Copy code
               </button>
             </div>
@@ -597,10 +610,10 @@
       <div class="section-header" data-reveal>
         <div class="section-kicker caption-1">
           <span class="status-led status-led--cobalt" aria-hidden="true"></span>
-          <span>Four engineering pillars</span>
+          <span data-i18n="features.kicker">Four engineering pillars</span>
         </div>
-        <h2 id="features-heading" class="heading-2">Built like audio gear, not a browser tab</h2>
-        <p class="body-3 text-secondary">
+        <h2 id="features-heading" class="heading-2" data-i18n="features.heading">Built like audio gear, not a browser tab</h2>
+        <p class="body-3 text-secondary" data-i18n="features.sub">
           Every component of the squadair client exists to eliminate frame-time jitter, paywalls, and server middlemen.
         </p>
       </div>
@@ -616,8 +629,8 @@
             </div>
             <span class="pillar-spec-line caption-4 mono-num">Rust 2021 + iced 0.13 + wgpu</span>
           </div>
-          <h3 class="heading-5">Zero FPS Tax in Competitive Shooters</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="features.p1.title">Zero FPS Tax in Competitive Shooters</h3>
+          <p class="body-6 text-secondary" data-i18n-html="features.p1.desc">
             Zero Chromium processes, zero V8 garbage collection spikes, and zero Electron memory overhead. Lock-free <span class="mono-num">cpal</span> callbacks communicate over SPSC ring buffers while Windows tray mode trims the working set down to <span class="mono-num">~3.5–6 MB</span> during ranked matches.
           </p>
         </article>
@@ -632,8 +645,8 @@
             </div>
             <span class="pillar-spec-line caption-4 mono-num">DXGI / VideoToolbox + XOR-FEC</span>
           </div>
-          <h3 class="heading-5">Free 1080p 60fps Screen Sharing</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="features.p2.title">Free 1080p 60fps Screen Sharing</h3>
+          <p class="body-6 text-secondary" data-i18n-html="features.p2.desc">
             Stream monitors or game windows at 720p, 1080p, or Native resolution at 30 or 60 FPS with hardware backend support (<span class="mono-num">VideoToolbox</span> on macOS; <span class="mono-num">NVENC</span>, <span class="mono-num">AMD AMF</span>, and <span class="mono-num">Intel QSV</span> on Windows), 4-lane stripe encoding, interleaved <span class="mono-num">XOR-FEC</span>, and 0% CPU load with zero viewers.
           </p>
         </article>
@@ -648,9 +661,9 @@
             </div>
             <span class="pillar-spec-line caption-4 mono-num">SPAKE2 + X25519 + squad://</span>
           </div>
-          <h3 class="heading-5">2-Second Squad Connect</h3>
-          <p class="body-6 text-secondary">
-            Read a 6-digit <span class="mono-num">SPAKE2</span> code like <span class="mono-num">482-910</span> straight over in-game mic, ring friends in one click via <span class="mono-num">X25519</span> identity keys, join zero-config LAN rooms with automatic host migration, or paste an encrypted <span class="mono-num">squad://</span> invite link.
+          <h3 class="heading-5" data-i18n="features.p3.title">2-Second Squad Connect</h3>
+          <p class="body-6 text-secondary" data-i18n-html="features.p3.desc">
+            Read a 6-digit <span class="mono-num">SPAKE2</span> code like <span class="mono-num">482-910</span> straight over in-game mic, scan a friend QR code or ring via <span class="mono-num">X25519</span> identity keys, join zero-config LAN rooms with automatic host migration, or paste an encrypted <span class="mono-num">squad://</span> invite link.
           </p>
         </article>
 
@@ -664,8 +677,8 @@
             </div>
             <span class="pillar-spec-line caption-4 mono-num">ChaCha20-Poly1305 + 3-Tier Mesh</span>
           </div>
-          <h3 class="heading-5">Zero-Knowledge E2EE &amp; 3-Tier Network</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="features.p4.title">Zero-Knowledge E2EE &amp; 3-Tier Network</h3>
+          <p class="body-6 text-secondary" data-i18n-html="features.p4.desc">
             Every audio frame, video fragment, chat line, and swarm file chunk is sealed end-to-end with <span class="mono-num">ChaCha20-Poly1305</span> using keys derived locally via <span class="mono-num">BLAKE3</span>, backed by automatic LAN/WAN P2P, 1-hop peer relay, and CGNAT voice fallback.
           </p>
         </article>
@@ -678,6 +691,7 @@
         <p
           class="heading-2 tagline-reveal"
           data-tagline-reveal
+          data-tagline-key="tagline.lines"
           data-tagline-lines="Your squad already owns the GPU and bandwidth.|Why route private voice and 1080p60 video through a rented cloud server?"
         >
           Your squad already owns the GPU and bandwidth.<br>Why route private voice and 1080p60 video through a rented cloud server?
@@ -690,10 +704,10 @@
       <div class="section-header" data-reveal>
         <div class="section-kicker caption-1">
           <span class="status-led" aria-hidden="true"></span>
-          <span>Measured footprints &amp; capability comparison</span>
+          <span data-i18n="benchmarks.kicker">Measured footprints &amp; capability comparison</span>
         </div>
-        <h2 id="benchmarks-heading" class="heading-2">Benchmarks against desktop VoIP</h2>
-        <p class="body-3 text-secondary">
+        <h2 id="benchmarks-heading" class="heading-2" data-i18n="benchmarks.heading">Benchmarks against desktop VoIP</h2>
+        <p class="body-3 text-secondary" data-i18n-html="benchmarks.sub">
           Release build measurements from <span class="mono-num">cargo build --release --locked</span> compared against standard desktop TeamSpeak 6 and Discord (Electron) profiles.
         </p>
       </div>
@@ -702,8 +716,8 @@
         <div class="chart-card">
           <div class="benchmark-group">
             <div class="tier-header">
-              <h3 class="title-3">RAM during active call + 1080p60 stream</h3>
-              <span class="caption-4 text-muted">Lower is better</span>
+              <h3 class="title-3" data-i18n="benchmarks.g1.title">RAM during active call + 1080p60 stream</h3>
+              <span class="caption-4 text-muted" data-i18n="benchmarks.lowerBetter">Lower is better</span>
             </div>
             <div class="benchmark-row">
               <span class="body-5">SquadAir</span>
@@ -724,8 +738,8 @@
 
           <div class="benchmark-group">
             <div class="tier-header">
-              <h3 class="title-3">In-game CPU overhead (1080p60 share + voice)</h3>
-              <span class="caption-4 text-muted">Lower is better</span>
+              <h3 class="title-3" data-i18n="benchmarks.g2.title">In-game CPU overhead (1080p60 share + voice)</h3>
+              <span class="caption-4 text-muted" data-i18n="benchmarks.lowerBetter">Lower is better</span>
             </div>
             <div class="benchmark-row">
               <span class="body-5">SquadAir</span>
@@ -746,8 +760,8 @@
 
           <div class="benchmark-group">
             <div class="tier-header">
-              <h3 class="title-3">Client binary &amp; installer size</h3>
-              <span class="caption-4 text-muted">Lower is better</span>
+              <h3 class="title-3" data-i18n="benchmarks.g3.title">Client binary &amp; installer size</h3>
+              <span class="caption-4 text-muted" data-i18n="benchmarks.lowerBetter">Lower is better</span>
             </div>
             <div class="benchmark-row">
               <span class="body-5">SquadAir</span>
@@ -768,8 +782,8 @@
 
           <div class="benchmark-group">
             <div class="tier-header">
-              <h3 class="title-3">Audio frame &amp; transport hop</h3>
-              <span class="caption-4 text-muted">Direct P2P UDP vs central SFU</span>
+              <h3 class="title-3" data-i18n="benchmarks.g4.title">Audio frame &amp; transport hop</h3>
+              <span class="caption-4 text-muted" data-i18n="benchmarks.g4.sub">Direct P2P UDP vs central SFU</span>
             </div>
             <div class="benchmark-row">
               <span class="body-5">SquadAir</span>
@@ -777,28 +791,28 @@
               <span class="caption-1 mono-num bar-val bar-val--highlight" data-count-to="10" data-count-suffix=" ms P2P">10 ms P2P</span>
             </div>
             <div class="benchmark-row">
-              <span class="body-6 text-secondary">Cloud VoIP</span>
+              <span class="body-6 text-secondary" data-i18n="benchmarks.g4.cloudLabel">Cloud VoIP</span>
               <div class="bar-track"><div class="bar-fill" style="--ratio: 1.0"></div></div>
-              <span class="caption-2 mono-num bar-val">20–60 ms + hop</span>
+              <span class="caption-2 mono-num bar-val" data-i18n="benchmarks.g4.cloudVal">20–60 ms + hop</span>
             </div>
           </div>
         </div>
 
         <div class="telemetry-stack">
           <div class="telemetry-card" data-reveal>
-            <span class="caption-4 text-muted">Minimized to Windows system tray</span>
+            <span class="caption-4 text-muted" data-i18n="benchmarks.t1.label">Minimized to Windows system tray</span>
             <span class="telemetry-figure mono-num bar-val--highlight">~3.5 – 6 MB</span>
-            <p class="body-6 text-secondary">Shrinks video and chat buffers and calls <span class="mono-num">SetProcessWorkingSetSize</span> during active gameplay.</p>
+            <p class="body-6 text-secondary" data-i18n-html="benchmarks.t1.desc">Shrinks video and chat buffers and calls <span class="mono-num">SetProcessWorkingSetSize</span> during active gameplay.</p>
           </div>
           <div class="telemetry-card" data-reveal>
-            <span class="caption-4 text-muted">Audio DSP &amp; jitter pipeline</span>
-            <span class="telemetry-figure mono-num">10 ms Opus</span>
-            <p class="body-6 text-secondary">Selectable bitrates (<span class="mono-num">24 / 40 / 64 / 96 kbps</span>), <span class="mono-num">RNNoise</span>, WebRTC <span class="mono-num">AEC3</span>, and optional <span class="mono-num">DeepFilterNet3</span>.</p>
+            <span class="caption-4 text-muted" data-i18n="benchmarks.t2.label">Audio DSP &amp; jitter pipeline</span>
+            <span class="telemetry-figure mono-num" data-i18n="benchmarks.t2.val">10 ms Opus</span>
+            <p class="body-6 text-secondary" data-i18n-html="benchmarks.t2.desc">Selectable bitrates (<span class="mono-num">24 / 40 / 64 / 96 kbps</span>), <span class="mono-num">RNNoise</span>, WebRTC <span class="mono-num">AEC3</span>, and optional <span class="mono-num">DeepFilterNet3</span>.</p>
           </div>
           <div class="telemetry-card" data-reveal>
-            <span class="caption-4 text-muted">Self-host coordinator binary</span>
+            <span class="caption-4 text-muted" data-i18n="benchmarks.t3.label">Self-host coordinator binary</span>
             <span class="telemetry-figure mono-num">1.7 MB</span>
-            <p class="body-6 text-secondary">Measured <span class="mono-num">2,768 KB</span> live RSS with zero database, Docker <span class="mono-num">read_only</span> support, and one UDP port (<span class="mono-num">3478</span>).</p>
+            <p class="body-6 text-secondary" data-i18n-html="benchmarks.t3.desc">Measured <span class="mono-num">2,768 KB</span> live RSS with zero database, Docker <span class="mono-num">read_only</span> support, and one UDP port (<span class="mono-num">3478</span>).</p>
           </div>
         </div>
       </div>
@@ -807,10 +821,10 @@
       <div class="matrix-block" data-reveal>
         <div tabindex="0" role="region" aria-labelledby="matrix-caption" class="table-wrapper">
           <table class="comparison-table">
-            <caption id="matrix-caption" class="title-2">Feature and privacy matrix across voice clients</caption>
+            <caption id="matrix-caption" class="title-2" data-i18n="matrix.caption">Feature and privacy matrix across voice clients</caption>
             <thead>
               <tr>
-                <th scope="col" class="body-5">Capability</th>
+                <th scope="col" class="body-5" data-i18n="matrix.colCapability">Capability</th>
                 <th scope="col" class="body-5">SquadAir</th>
                 <th scope="col" class="body-5">TeamSpeak 6</th>
                 <th scope="col" class="body-5">Discord</th>
@@ -818,46 +832,46 @@
             </thead>
             <tbody>
               <tr>
-                <th scope="row" class="body-5">End-to-end encryption (voice, chat, video, files)</th>
-                <td class="body-6 cell-good">Yes (ChaCha20-Poly1305)</td>
-                <td class="body-6 text-secondary">Optional</td>
-                <td class="body-6 text-secondary">Partial / closed</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r1.cap">End-to-end encryption (voice, chat, video, files)</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r1.sq">Yes (ChaCha20-Poly1305)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.optional">Optional</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.r1.dc">Partial / closed</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">Free 1080p 60fps screen sharing</th>
-                <td class="body-6 cell-good">Yes (native hardware capture)</td>
-                <td class="body-6 text-secondary">Yes</td>
-                <td class="body-6 text-secondary">Paid Nitro required</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r2.cap">Free 1080p 60fps screen sharing</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r2.sq">Yes (native hardware capture)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.yes">Yes</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.r2.dc">Paid Nitro required</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">Zero accounts, email, or phone required</th>
-                <td class="body-6 cell-good">Yes (local X25519 keys)</td>
-                <td class="body-6 text-secondary">Optional</td>
-                <td class="body-6 text-secondary">No</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r3.cap">Zero accounts, email, or phone required</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r3.sq">Yes (local X25519 keys)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.optional">Optional</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">6-digit voice code join (SPAKE2)</th>
-                <td class="body-6 cell-good">Yes (rate-limited PAKE)</td>
-                <td class="body-6 text-secondary">No</td>
-                <td class="body-6 text-secondary">No</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r4.cap">6-digit voice code join (SPAKE2)</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r4.sq">Yes (rate-limited PAKE)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">Zero-config LAN rooms + host failover</th>
-                <td class="body-6 cell-good">Yes (with LAN password option)</td>
-                <td class="body-6 text-secondary">No</td>
-                <td class="body-6 text-secondary">No</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r5.cap">Zero-config LAN rooms + host failover</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r5.sq">Yes (with LAN password option)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">Click-through in-game HUD overlay</th>
-                <td class="body-6 cell-good">Yes (native AppKit / Win32)</td>
-                <td class="body-6 text-secondary">Via plugin</td>
-                <td class="body-6 text-secondary">Yes</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r6.cap">Click-through in-game HUD overlay</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r6.sq">Yes (native AppKit / Win32)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.r6.ts">Via plugin</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.yes">Yes</td>
               </tr>
               <tr>
-                <th scope="row" class="body-5">Open source license</th>
-                <td class="body-6 cell-good">Yes (GNU AGPLv3)</td>
-                <td class="body-6 text-secondary">No</td>
-                <td class="body-6 text-secondary">No</td>
+                <th scope="row" class="body-5" data-i18n="matrix.r7.cap">Open source license</th>
+                <td class="body-6 cell-good" data-i18n="matrix.r7.sq">Yes (GNU AGPLv3)</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
+                <td class="body-6 text-secondary" data-i18n="matrix.no">No</td>
               </tr>
             </tbody>
           </table>
@@ -870,10 +884,10 @@
       <div class="section-header" data-reveal>
         <div class="section-kicker caption-1">
           <span class="status-led" aria-hidden="true"></span>
-          <span>3-Tier transport &amp; 5-crate Rust workspace</span>
+          <span data-i18n="arch.kicker">3-Tier transport &amp; 5-crate Rust workspace</span>
         </div>
-        <h2 id="arch-heading" class="heading-2">Signaling never touches room keys</h2>
-        <p class="body-3 text-secondary">
+        <h2 id="arch-heading" class="heading-2" data-i18n="arch.heading">Signaling never touches room keys</h2>
+        <p class="body-3 text-secondary" data-i18n-html="arch.sub">
           <span class="mono-num">rv.squadair.app:3478</span> coordinates ephemeral UDP discovery and hole punching in RAM, while all media flows through a 3-tier encrypted mesh up to 10 peers per room.
         </p>
       </div>
@@ -885,10 +899,10 @@
               <span class="status-led" aria-hidden="true"></span>
               Tier 1
             </span>
-            <span class="caption-4 mono-num text-muted">&lt; 1 ms LAN / Direct WAN</span>
+            <span class="caption-4 mono-num text-muted" data-i18n="arch.t1.badge">&lt; 1 ms LAN / Direct WAN</span>
           </div>
-          <h3 class="heading-5">Direct P2P &amp; LAN Mesh</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="arch.t1.title">Direct P2P &amp; LAN Mesh</h3>
+          <p class="body-6 text-secondary" data-i18n-html="arch.t1.desc">
             Direct encrypted UDP socket between teammates using LAN probes and hole punching. Prioritizes 10 ms Opus voice first, then 1080p60 video + <span class="mono-num">XOR-FEC</span>, then chat and <span class="mono-num">1024 B</span> swarm file chunks.
           </p>
         </article>
@@ -899,10 +913,10 @@
               <span class="status-led status-led--amber" aria-hidden="true"></span>
               Tier 2
             </span>
-            <span class="caption-4 mono-num text-muted">Asymmetric NAT bridge</span>
+            <span class="caption-4 mono-num text-muted" data-i18n="arch.t2.badge">Asymmetric NAT bridge</span>
           </div>
-          <h3 class="heading-5">1-Hop Peer-Mesh Relay</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="arch.t2.title">1-Hop Peer-Mesh Relay</h3>
+          <p class="body-6 text-secondary" data-i18n-html="arch.t2.desc">
             When two peers sit behind incompatible NATs, another connected squadmate automatically forwards opaque <span class="mono-num">ChaCha20-Poly1305</span> envelopes in 1 hop with full voice, chat, and screen-share support.
           </p>
         </article>
@@ -913,10 +927,10 @@
               <span class="status-led status-led--cobalt" aria-hidden="true"></span>
               Tier 3
             </span>
-            <span class="caption-4 mono-num text-muted">CGNAT fallback · Voice &amp; chat only</span>
+            <span class="caption-4 mono-num text-muted" data-i18n="arch.t3.badge">CGNAT fallback · Voice &amp; chat only</span>
           </div>
-          <h3 class="heading-5">Stateless Server Relay</h3>
-          <p class="body-6 text-secondary">
+          <h3 class="heading-5" data-i18n="arch.t3.title">Stateless Server Relay</h3>
+          <p class="body-6 text-secondary" data-i18n-html="arch.t3.desc">
             For strict mobile CGNAT pairs, the opt-in server relay forwards voice and chat datagrams (<span class="mono-num">&lt;= 320 B</span>, <span class="mono-num">150 pps</span> per peer) while blocking heavy video opcodes and dropping unauthenticated sources silently.
           </p>
         </article>
@@ -925,23 +939,94 @@
       <div class="crate-strip" aria-label="SquadAir 5-crate Rust workspace" data-reveal>
         <div class="crate-item">
           <span class="title-4 mono-num">squad-proto</span>
-          <p class="caption-2 text-secondary">Big-endian wire format, <span class="mono-num">ChaCha20-Poly1305</span> AEAD, 128/2048 replay windows, <span class="mono-num">squad://</span> URI.</p>
+          <p class="caption-2 text-secondary" data-i18n-html="arch.crateProto">Big-endian wire format, <span class="mono-num">ChaCha20-Poly1305</span> AEAD, 128/2048 replay windows, <span class="mono-num">squad://</span> URI.</p>
         </div>
         <div class="crate-item">
           <span class="title-4 mono-num">squad-rendezvous</span>
-          <p class="caption-2 text-secondary">Stateless Tokio UDP coordinator, 6s room TTL, 15s presence TTL, 600s code TTL.</p>
+          <p class="caption-2 text-secondary" data-i18n="arch.crateRendezvous">Stateless Tokio UDP coordinator, 6s room TTL, 15s presence TTL, 600s code TTL.</p>
         </div>
         <div class="crate-item">
           <span class="title-4 mono-num">squad-dsp</span>
-          <p class="caption-2 text-secondary">Lock-free <span class="mono-num">cpal</span> + <span class="mono-num">ringbuf</span>, <span class="mono-num">rubato</span> resampler, WebRTC <span class="mono-num">AEC3</span>, <span class="mono-num">RNNoise</span>, 10 ms Opus.</p>
+          <p class="caption-2 text-secondary" data-i18n-html="arch.crateDsp">Lock-free <span class="mono-num">cpal</span> + <span class="mono-num">ringbuf</span>, <span class="mono-num">rubato</span> resampler, WebRTC <span class="mono-num">AEC3</span>, <span class="mono-num">RNNoise</span>, 10 ms Opus.</p>
         </div>
         <div class="crate-item">
           <span class="title-4 mono-num">squad-video</span>
-          <p class="caption-2 text-secondary">DXGI / CoreGraphics capture, 4-lane stripe codec, atomic 64x64 tiles, <span class="mono-num">XOR-FEC</span>.</p>
+          <p class="caption-2 text-secondary" data-i18n-html="arch.crateVideo">DXGI / CoreGraphics capture, 4-lane stripe codec, atomic 64x64 tiles, <span class="mono-num">XOR-FEC</span>.</p>
         </div>
         <div class="crate-item">
           <span class="title-4 mono-num">squad-client</span>
-          <p class="caption-2 text-secondary"><span class="mono-num">iced</span> 0.13 UI, <span class="mono-num">wgpu</span> video shader, native click-through HUD, <span class="mono-num">X25519</span> friends, updater.</p>
+          <p class="caption-2 text-secondary" data-i18n-html="arch.crateClient"><span class="mono-num">iced</span> 0.13 UI, <span class="mono-num">wgpu</span> video shader, native click-through HUD, <span class="mono-num">X25519</span> friends, updater.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAN PC Clubs, Bootcamps & Local Network Spotlight -->
+    <section id="lan-clubs" class="section container" aria-labelledby="lan-clubs-heading">
+      <div class="section-header" data-reveal>
+        <div class="section-kicker caption-1">
+          <span class="status-led" aria-hidden="true"></span>
+          <span data-i18n="lan.kicker">Zero-config LAN rooms · PC clubs &amp; bootcamps</span>
+        </div>
+        <h2 id="lan-clubs-heading" class="heading-2" data-i18n="lan.heading">Built for PC clubs, bootcamps &amp; LAN nights</h2>
+        <p class="body-3 text-secondary" data-i18n="lan.sub">
+          Spin up a local room in one click — open or password-protected. Every PC on the same network sees it immediately under LAN Rooms Nearby with zero internet and zero logins.
+        </p>
+      </div>
+
+      <div class="arch-grid">
+        <article class="tier-card" data-reveal>
+          <div class="tier-header">
+            <span class="tier-badge caption-4 mono-num">
+              <span class="status-led" aria-hidden="true"></span>
+              <span data-i18n="lan.c1.badge">Subnet Broadcast</span>
+            </span>
+            <span class="caption-4 mono-num text-muted" data-i18n="lan.c1.meta">Zero IP / Port typing</span>
+          </div>
+          <h3 class="heading-5" data-i18n="lan.c1.title">Visible to everyone on the LAN</h3>
+          <p class="body-6 text-secondary" data-i18n="lan.c1.desc">
+            Click Host LAN Room once and every player on the local router or switch sees the lobby immediately and joins in 1 click — no Steam logins, no browser auth, no firewall gymnastics.
+          </p>
+        </article>
+
+        <article class="tier-card" data-reveal>
+          <div class="tier-header">
+            <span class="tier-badge caption-4 mono-num">
+              <span class="status-led status-led--amber" aria-hidden="true"></span>
+              <span data-i18n="lan.c2.badge">SPAKE2 Lock</span>
+            </span>
+            <span class="caption-4 mono-num text-muted" data-i18n="lan.c2.meta">Open or Passworded</span>
+          </div>
+          <h3 class="heading-5" data-i18n="lan.c2.title">Open lobbies or private scrim rooms</h3>
+          <p class="body-6 text-secondary" data-i18n-html="lan.c2.desc">
+            Leave a club room open for quick mix games or add a LAN <span class="mono-num">SPAKE2</span> password so only your 5-stack enters tournament scrims. If the host leaves, another player takes over automatically.
+          </p>
+        </article>
+
+        <article class="tier-card" data-reveal>
+          <div class="tier-header">
+            <span class="tier-badge caption-4 mono-num">
+              <span class="status-led status-led--cobalt" aria-hidden="true"></span>
+              <span data-i18n="lan.c3.badge">&lt; 1 ms LAN</span>
+            </span>
+            <span class="caption-4 mono-num text-muted" data-i18n="lan.c3.meta">Zero Cloud · Zero Cleanup</span>
+          </div>
+          <h3 class="heading-5" data-i18n="lan.c3.title">Zero accounts left on club PCs</h3>
+          <p class="body-6 text-secondary" data-i18n-html="lan.c3.desc">
+            Sub-millisecond 10 ms Opus voice and 1080p60 screen share stay strictly inside your club switch. Silent deploy with <span class="mono-num">/S</span>, zero personal sessions stored on shared machines.
+          </p>
+        </article>
+      </div>
+
+      <div class="lan-club-banner" data-reveal>
+        <div class="lan-club-banner-copy">
+          <h3 class="heading-5" data-i18n="lan.banner.title">Deploy across an entire bootcamp or club row in seconds</h3>
+          <p class="body-6 text-secondary" data-i18n="lan.banner.desc">
+            Works even completely offline on isolated tournament LANs — install silently or launch the portable client and start calling strats right away.
+          </p>
+        </div>
+        <div class="lan-club-banner-actions">
+          <a href="#install" class="btn btn--primary button-sm" data-i18n="lan.banner.ctaInstall">View Install Channels</a>
+          <a href="#interface" class="btn btn--secondary button-sm" data-i18n="lan.banner.ctaInterface">Inspect Lobby UI</a>
         </div>
       </div>
     </section>
@@ -951,10 +1036,10 @@
       <div class="section-header" data-reveal>
         <div class="section-kicker caption-1">
           <span class="status-led" aria-hidden="true"></span>
-          <span>Package managers, stores &amp; direct packages</span>
+          <span data-i18n="install.kicker">Package managers, stores &amp; direct packages</span>
         </div>
-        <h2 id="install-heading" class="heading-2">Install via your platform’s native store</h2>
-        <p class="body-3 text-secondary">
+        <h2 id="install-heading" class="heading-2" data-i18n="install.heading">Install via your platform’s native store</h2>
+        <p class="body-3 text-secondary" data-i18n-html="install.sub">
           Every tagged release on <span class="mono-num">main</span> automatically builds and publishes updated installers and packages for Scoop, Homebrew Cask, Snap Store, Linux distros, and Android APK.
         </p>
       </div>
@@ -971,14 +1056,14 @@
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Microsoft Store ($1.99)</span>
-              <span class="install-pill install-pill--live caption-4">Live · Signed MSIX</span>
+              <span class="body-5" data-i18n="install.win.msTitle">Microsoft Store ($1.99)</span>
+              <span class="install-pill install-pill--live caption-4" data-i18n="install.win.msPill">Live · Signed MSIX</span>
             </div>
-            <p class="body-6 text-secondary">
+            <p class="body-6 text-secondary" data-i18n="install.win.msDesc">
               Microsoft-signed install with zero SmartScreen prompts and automatic Store updates.
             </p>
             <div class="install-cta-row">
-              <a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" class="btn btn--primary button-sm" rel="noopener">
+              <a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" class="btn btn--primary button-sm" rel="noopener" data-i18n="install.win.msCta">
                 Open in Microsoft Store
               </a>
             </div>
@@ -986,8 +1071,8 @@
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Scoop Bucket (Free)</span>
-              <span class="install-pill install-pill--live caption-4">Live · Auto-Updated</span>
+              <span class="body-5" data-i18n="install.win.scoopTitle">Scoop Bucket (Free)</span>
+              <span class="install-pill install-pill--live caption-4" data-i18n="install.liveAuto">Live · Auto-Updated</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-scoop" class="install-code mono-num">scoop bucket add squadair https://github.com/alivergg/scoop-bucket
@@ -1009,8 +1094,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Winget (Free)</span>
-              <span class="install-pill install-pill--pending caption-4">PR #485946 · Review</span>
+              <span class="body-5" data-i18n="install.win.wingetTitle">Winget (Free)</span>
+              <span class="install-pill install-pill--pending caption-4" data-i18n="install.win.wingetPill">PR #485946 · Review</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-winget" class="install-code mono-num">winget install SquadAir.SquadAir</code>
@@ -1027,12 +1112,12 @@ scoop install squadair/squadair</code>
                 <span class="copy-tip caption-5" role="status"></span>
               </span>
             </div>
-            <p class="caption-2 text-muted">
+            <p class="caption-2 text-muted" data-i18n-html="install.win.wingetNote">
               <a href="https://github.com/microsoft/winget-pkgs/pull/485946" rel="noopener">All 10 Microsoft checks passed</a>; awaiting moderator merge.
             </p>
           </div>
 
-          <p class="install-foot caption-2 text-muted">
+          <p class="install-foot caption-2 text-muted" data-i18n-html="install.win.foot">
             Direct installer: <a href="https://github.com/alivergg/squad-air/releases/latest" rel="noopener"><span class="mono-num">SquadAir-Setup-windows-x86_64.exe</span></a> (<span class="mono-num">/S</span> silent + built-in updater).
           </p>
         </article>
@@ -1048,8 +1133,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Homebrew Cask (Free)</span>
-              <span class="install-pill install-pill--live caption-4">Live · Auto-Updated</span>
+              <span class="body-5" data-i18n="install.mac.brewTitle">Homebrew Cask (Free)</span>
+              <span class="install-pill install-pill--live caption-4" data-i18n="install.liveAuto">Live · Auto-Updated</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-brew" class="install-code mono-num">brew install --cask alivergg/tap/squadair</code>
@@ -1070,8 +1155,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Update via Homebrew</span>
-              <span class="install-pill caption-4">SHA-256 Verified</span>
+              <span class="body-5" data-i18n="install.mac.upgradeTitle">Update via Homebrew</span>
+              <span class="install-pill caption-4" data-i18n="install.shaVerified">SHA-256 Verified</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-brew-upgrade" class="install-code mono-num">brew upgrade --cask squadair</code>
@@ -1092,20 +1177,20 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Direct Installer (<span class="mono-num">.pkg</span>)</span>
-              <span class="install-pill caption-4">Built-in Updater</span>
+              <span class="body-5" data-i18n-html="install.mac.pkgTitle">Direct Installer (<span class="mono-num">.pkg</span>)</span>
+              <span class="install-pill caption-4" data-i18n="install.builtInUpdater">Built-in Updater</span>
             </div>
-            <p class="body-6 text-secondary">
+            <p class="body-6 text-secondary" data-i18n-html="install.mac.pkgDesc">
               Upgrades <span class="mono-num">/Applications/SquadAir.app</span> in place and preserves your local config.
             </p>
             <div class="install-cta-row">
-              <a href="https://github.com/alivergg/squad-air/releases/latest" class="btn btn--secondary button-sm" rel="noopener">
+              <a href="https://github.com/alivergg/squad-air/releases/latest" class="btn btn--secondary button-sm" rel="noopener" data-i18n="install.mac.pkgCta">
                 Download .pkg Installer
               </a>
             </div>
           </div>
 
-          <p class="install-foot caption-2 text-muted">
+          <p class="install-foot caption-2 text-muted" data-i18n-html="install.mac.foot">
             Tap source: <a href="https://github.com/alivergg/homebrew-tap" rel="noopener">alivergg/homebrew-tap</a> · See <a href="#first-run">macOS permissions checklist</a> below.
           </p>
         </article>
@@ -1121,8 +1206,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Snap Store (Free)</span>
-              <span class="install-pill install-pill--live caption-4">Live · Auto-Updated</span>
+              <span class="body-5" data-i18n="install.linux.snapTitle">Snap Store (Free)</span>
+              <span class="install-pill install-pill--live caption-4" data-i18n="install.liveAuto">Live · Auto-Updated</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-snap" class="install-code mono-num">sudo snap install squad-air</code>
@@ -1139,15 +1224,15 @@ scoop install squadair/squadair</code>
                 <span class="copy-tip caption-5" role="status"></span>
               </span>
             </div>
-            <p class="caption-2 text-muted">
+            <p class="caption-2 text-muted" data-i18n-html="install.linux.snapNote">
               Official listing on <a href="https://snapcraft.io/squad-air" rel="noopener">Snapcraft Store</a> (<span class="mono-num">latest/stable</span>).
             </p>
           </div>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Debian / Ubuntu (<span class="mono-num">.deb</span>)</span>
-              <span class="install-pill caption-4">GitHub Release</span>
+              <span class="body-5" data-i18n-html="install.linux.debTitle">Debian / Ubuntu (<span class="mono-num">.deb</span>)</span>
+              <span class="install-pill caption-4" data-i18n="install.githubRelease">GitHub Release</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-deb" class="install-code mono-num">sudo apt install ./squad-air_*_amd64.deb</code>
@@ -1168,8 +1253,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Fedora / Arch Packages</span>
-              <span class="install-pill caption-4">GitHub Release</span>
+              <span class="body-5" data-i18n="install.linux.rpmArchTitle">Fedora / Arch Packages</span>
+              <span class="install-pill caption-4" data-i18n="install.githubRelease">GitHub Release</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-rpm" class="install-code mono-num">sudo dnf install ./squad-air-*.x86_64.rpm</code>
@@ -1203,7 +1288,7 @@ scoop install squadair/squadair</code>
             </div>
           </div>
 
-          <p class="install-foot caption-2 text-muted">
+          <p class="install-foot caption-2 text-muted" data-i18n-html="install.linux.foot">
             Portable <a href="https://github.com/alivergg/squad-air/releases/latest" rel="noopener"><span class="mono-num">.tar.gz</span></a>, <span class="mono-num">PKGBUILD</span>, and validated Flatpak/AUR manifests are included in the repo.
           </p>
         </article>
@@ -1219,14 +1304,14 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">Direct APK (Free)</span>
-              <span class="install-pill install-pill--live caption-4">Live · Signed APK</span>
+              <span class="body-5" data-i18n="install.android.apkTitle">Direct APK (Free)</span>
+              <span class="install-pill install-pill--live caption-4" data-i18n="install.android.apkPill">Live · Signed APK</span>
             </div>
-            <p class="body-6 text-secondary">
+            <p class="body-6 text-secondary" data-i18n-html="install.android.apkDesc">
               Signed <span class="mono-num">arm64-v8a</span> Android package (<span class="mono-num">minSdk 26</span>) with built-in GitHub release update check and installer.
             </p>
             <div class="install-cta-row">
-              <a href="https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-android-arm64.apk" class="btn btn--primary button-sm" rel="noopener">
+              <a href="https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-android-arm64.apk" class="btn btn--primary button-sm" rel="noopener" data-i18n="install.android.apkCta">
                 Download SquadAir-android-arm64.apk
               </a>
             </div>
@@ -1234,8 +1319,8 @@ scoop install squadair/squadair</code>
 
           <div class="install-method">
             <div class="install-method-head">
-              <span class="body-5">ADB Sideload</span>
-              <span class="install-pill caption-4">SHA-256 Verified</span>
+              <span class="body-5" data-i18n="install.android.adbTitle">ADB Sideload</span>
+              <span class="install-pill caption-4" data-i18n="install.shaVerified">SHA-256 Verified</span>
             </div>
             <div class="install-cmd-box">
               <code id="cmd-android-adb" class="install-code mono-num">adb install -r SquadAir-android-arm64.apk</code>
@@ -1252,12 +1337,12 @@ scoop install squadair/squadair</code>
                 <span class="copy-tip caption-5" role="status"></span>
               </span>
             </div>
-            <p class="caption-2 text-muted">
+            <p class="caption-2 text-muted" data-i18n-html="install.android.adbNote">
               Or tap the downloaded <span class="mono-num">.apk</span> on Android and allow installs from your browser or file manager.
             </p>
           </div>
 
-          <p class="install-foot caption-2 text-muted">
+          <p class="install-foot caption-2 text-muted" data-i18n-html="install.android.foot">
             Verify <span class="mono-num">SquadAir-android-arm64.apk</span> against <a href="https://github.com/alivergg/squad-air/releases/latest" rel="noopener"><span class="mono-num">SHA256SUMS.txt</span></a> on GitHub Releases.
           </p>
         </article>
@@ -1269,10 +1354,10 @@ scoop install squadair/squadair</code>
       <div class="section-header" data-reveal>
         <div class="section-kicker caption-1">
           <span class="status-led status-led--amber" aria-hidden="true"></span>
-          <span>First launch &amp; platform permissions</span>
+          <span data-i18n="firstrun.kicker">First launch &amp; platform permissions</span>
         </div>
-        <h2 id="firstrun-heading" class="heading-2">Running SquadAir for the First Time</h2>
-        <p class="body-3 text-secondary">
+        <h2 id="firstrun-heading" class="heading-2" data-i18n="firstrun.heading">Running SquadAir for the First Time</h2>
+        <p class="body-3 text-secondary" data-i18n="firstrun.sub">
           SquadAir is distributed free and open source directly from GitHub Releases. Here is what Windows and macOS show on first launch and why.
         </p>
       </div>
@@ -1283,29 +1368,29 @@ scoop install squadair/squadair</code>
             <h3 class="heading-4">Windows (.exe SmartScreen)</h3>
             <span class="keycap">SquadAir-Setup-windows-x86_64.exe</span>
           </div>
-          <p class="body-6 text-secondary">
+          <p class="body-6 text-secondary" data-i18n-html="firstrun.win.desc">
             SquadAir is free and open source on GitHub (without a commercial EV code-signing certificate, so Windows Defender SmartScreen displays <span class="body-5">Windows protected your PC</span> on first run). Prefer 1-click Microsoft-signed installation with automatic Windows updates and zero SmartScreen prompts? Get it on the <a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" rel="noopener">Microsoft Store ($1.99)</a>.
           </p>
           <ol class="step-list">
             <li class="step-item">
               <span class="step-num mono-num caption-4">1</span>
               <div>
-                <p class="body-5">Click <span class="keycap">More info</span></p>
-                <p class="body-6 text-secondary">Select the underlined link directly below the SmartScreen notice text.</p>
+                <p class="body-5" data-i18n-html="firstrun.win.s1.title">Click <span class="keycap">More info</span></p>
+                <p class="body-6 text-secondary" data-i18n="firstrun.win.s1.desc">Select the underlined link directly below the SmartScreen notice text.</p>
               </div>
             </li>
             <li class="step-item">
               <span class="step-num mono-num caption-4">2</span>
               <div>
-                <p class="body-5">Click <span class="keycap">Run anyway</span></p>
-                <p class="body-6 text-secondary">Installs to <span class="mono-num">%LOCALAPPDATA%\Programs\SquadAir\SquadAir.exe</span> with no administrator elevation required.</p>
+                <p class="body-5" data-i18n-html="firstrun.win.s2.title">Click <span class="keycap">Run anyway</span></p>
+                <p class="body-6 text-secondary" data-i18n-html="firstrun.win.s2.desc">Installs to <span class="mono-num">%LOCALAPPDATA%\Programs\SquadAir\SquadAir.exe</span> with no administrator elevation required.</p>
               </div>
             </li>
             <li class="step-item">
               <span class="step-num mono-num caption-4">3</span>
               <div>
-                <p class="body-5">Optional checksum verification</p>
-                <p class="body-6 text-secondary">Compare your downloaded installer against <span class="mono-num">SHA256SUMS.txt</span> published on <a href="https://github.com/alivergg/squad-air/releases/latest">GitHub Releases</a> or build from source.</p>
+                <p class="body-5" data-i18n="firstrun.win.s3.title">Optional checksum verification</p>
+                <p class="body-6 text-secondary" data-i18n-html="firstrun.win.s3.desc">Compare your downloaded installer against <span class="mono-num">SHA256SUMS.txt</span> published on <a href="https://github.com/alivergg/squad-air/releases/latest">GitHub Releases</a> or build from source.</p>
               </div>
             </li>
           </ol>
@@ -1316,29 +1401,29 @@ scoop install squadair/squadair</code>
             <h3 class="heading-4">macOS (Apple Silicon .pkg)</h3>
             <span class="keycap">SquadAir-Installer-macos-arm64.pkg</span>
           </div>
-          <p class="body-6 text-secondary">
+          <p class="body-6 text-secondary" data-i18n-html="firstrun.mac.desc">
             Upgrades <span class="mono-num">/Applications/SquadAir.app</span> in place. Grant these macOS <span class="body-5">Privacy &amp; Security</span> permissions once so hotkeys and screen capture work inside fullscreen games:
           </p>
           <ol class="step-list">
             <li class="step-item">
               <span class="step-num mono-num caption-4">1</span>
               <div>
-                <p class="body-5">Microphone</p>
-                <p class="body-6 text-secondary">Required for <span class="mono-num">cpal</span> CoreAudio 10 ms Opus voice capture.</p>
+                <p class="body-5" data-i18n="firstrun.mac.s1.title">Microphone</p>
+                <p class="body-6 text-secondary" data-i18n-html="firstrun.mac.s1.desc">Required for <span class="mono-num">cpal</span> CoreAudio 10 ms Opus voice capture.</p>
               </div>
             </li>
             <li class="step-item">
               <span class="step-num mono-num caption-4">2</span>
               <div>
-                <p class="body-5">Screen &amp; System Audio Recording</p>
-                <p class="body-6 text-secondary">Required only when you click Share Screen to capture displays or game windows via CoreGraphics.</p>
+                <p class="body-5" data-i18n="firstrun.mac.s2.title">Screen &amp; System Audio Recording</p>
+                <p class="body-6 text-secondary" data-i18n="firstrun.mac.s2.desc">Required only when you click Share Screen to capture displays or game windows via CoreGraphics.</p>
               </div>
             </li>
             <li class="step-item">
               <span class="step-num mono-num caption-4">3</span>
               <div>
-                <p class="body-5">Accessibility &amp; Input Monitoring</p>
-                <p class="body-6 text-secondary">Required for global <span class="mono-num">Push-to-Mute</span> (<kbd class="keycap">KeyV</kbd>), <span class="mono-num">Push-to-Talk</span>, and <span class="mono-num">Mouse4/5</span> binds while fullscreen games hold focus.</p>
+                <p class="body-5" data-i18n="firstrun.mac.s3.title">Accessibility &amp; Input Monitoring</p>
+                <p class="body-6 text-secondary" data-i18n-html="firstrun.mac.s3.desc">Required for global <span class="mono-num">Push-to-Mute</span> (<kbd class="keycap">KeyV</kbd>), <span class="mono-num">Push-to-Talk</span>, and <span class="mono-num">Mouse4/5</span> binds while fullscreen games hold focus.</p>
               </div>
             </li>
           </ol>
@@ -1347,50 +1432,50 @@ scoop install squadair/squadair</code>
 
       <!-- Native Accessible FAQ Accordion -->
       <div class="section-header" style="margin-block-start: var(--space-700);" data-reveal>
-        <h3 class="heading-3" id="faq-heading">Frequently Asked Questions</h3>
+        <h3 class="heading-3" id="faq-heading" data-i18n="faq.heading">Frequently Asked Questions</h3>
       </div>
 
       <div class="faq-list" aria-labelledby="faq-heading">
         <details class="faq-item" data-reveal open>
-          <summary class="title-3">How does SquadAir work with zero accounts and end-to-end encryption</summary>
+          <summary class="title-3" data-i18n="faq.q1">How does SquadAir work with zero accounts and end-to-end encryption</summary>
           <div class="faq-body">
-            <p class="body-6">
+            <p class="body-6" data-i18n-html="faq.a1">
               On first launch, SquadAir generates a local <span class="mono-num">X25519</span> keypair and UUID stored privately on your machine. Room invites create a 256-bit client secret and derive <span class="mono-num">ChaCha20-Poly1305</span> keys via <span class="mono-num">BLAKE3</span>, so the signaling coordinator only sees temporary peer socket coordinates and never sees decrypted audio, video, chat, or room keys.
             </p>
           </div>
         </details>
 
         <details class="faq-item" data-reveal>
-          <summary class="title-3">Will SquadAir reduce FPS in CS2, Valorant, or Apex Legends</summary>
+          <summary class="title-3" data-i18n="faq.q2">Will SquadAir reduce FPS in CS2, Valorant, or Apex Legends</summary>
           <div class="faq-body">
-            <p class="body-6">
+            <p class="body-6" data-i18n-html="faq.a2">
               SquadAir avoids Chromium and Electron completely, compiling to a pure Rust binary with <span class="mono-num">iced</span> 0.13 GPU rendering. During active calls and 1080p60 screen sharing it consumes around 48 MB RAM and under 1.5% CPU, trimming its Windows working set to ~3.5–6 MB when minimized to the system tray and dropping capture load to 0% when no peer watches your stream.
             </p>
           </div>
         </details>
 
         <details class="faq-item" data-reveal>
-          <summary class="title-3">Is 1080p 60fps screen sharing actually free without limits</summary>
+          <summary class="title-3" data-i18n="faq.q3">Is 1080p 60fps screen sharing actually free without limits</summary>
           <div class="faq-body">
-            <p class="body-6">
+            <p class="body-6" data-i18n-html="faq.a3">
               Yes. Video frames encode directly between peers using DXGI Desktop Duplication on Windows or CoreGraphics on macOS, hardware encoder detection (<span class="mono-num">VideoToolbox</span>, <span class="mono-num">NVENC</span>, <span class="mono-num">AMD AMF</span>, <span class="mono-num">Intel QSV</span>), and a 4-lane stripe codec with <span class="mono-num">XOR-FEC</span>. Because SquadAir operates no central video relay, there are no Nitro tiers or subscriptions.
             </p>
           </div>
         </details>
 
         <details class="faq-item" data-reveal>
-          <summary class="title-3">What happens on mobile hotspot CGNAT or symmetric corporate NAT</summary>
+          <summary class="title-3" data-i18n="faq.q4">What happens on mobile hotspot CGNAT or symmetric corporate NAT</summary>
           <div class="faq-body">
-            <p class="body-6">
+            <p class="body-6" data-i18n-html="faq.a4">
               SquadAir probes LAN and direct WAN UDP first (Tier 1). If two peers cannot punch directly through symmetric NATs, another squadmate in the room relays packets in one encrypted hop (Tier 2). If every peer sits behind CGNAT, voice and text chat fail over cleanly to the opt-in Tier 3 relay on <span class="mono-num">rv.squadair.app</span> while heavy video stays blocked on the relay.
             </p>
           </div>
         </details>
 
         <details class="faq-item" data-reveal>
-          <summary class="title-3">Why does Windows SmartScreen warn on the first .exe launch</summary>
+          <summary class="title-3" data-i18n="faq.q5">Why does Windows SmartScreen warn on the first .exe launch</summary>
           <div class="faq-body">
-            <p class="body-6">
+            <p class="body-6" data-i18n-html="faq.a5">
               Microsoft SmartScreen flags new unsigned open-source executables until enough users run them or the publisher buys a commercial EV certificate. You can click <span class="mono-num">More info</span> then <span class="mono-num">Run anyway</span>, verify the installer hash against <span class="mono-num">SHA256SUMS.txt</span> on GitHub Releases, or inspect and compile the GNU AGPLv3-licensed Rust code directly.
             </p>
           </div>
@@ -1402,8 +1487,8 @@ scoop install squadair/squadair</code>
     <section class="container" style="padding-block-end: var(--space-400);" aria-label="Download SquadAir">
       <div class="final-cta" data-reveal>
         <div style="display: grid; gap: var(--space-100);">
-          <h2 class="heading-3">Ready for your next squad session</h2>
-          <p class="body-3 text-secondary">
+          <h2 class="heading-3" data-i18n="finalCta.heading">Ready for your next squad session</h2>
+          <p class="body-3 text-secondary" data-i18n-html="finalCta.sub">
             Download the native Windows, macOS, Linux, or Android release with SHA-256 verification or self-host <span class="mono-num">squad-rendezvous</span> on one UDP port.
           </p>
           <p class="caption-2 text-muted mono-num" data-download-artifact>
@@ -1418,10 +1503,10 @@ scoop install squadair/squadair</code>
             </svg>
             <span data-download-label>Download for Windows (.exe)</span>
           </a>
-          <a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" class="btn btn--secondary btn--lg button-md" rel="noopener">
+          <a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" class="btn btn--secondary btn--lg button-md" rel="noopener" data-i18n="hero.msStore">
             Microsoft Store ($1.99)
           </a>
-          <a href="https://github.com/alivergg/squad-air/releases" class="btn btn--secondary btn--lg button-md">
+          <a href="https://github.com/alivergg/squad-air/releases" class="btn btn--secondary btn--lg button-md" data-i18n="finalCta.releaseNotes">
             Release Notes
           </a>
         </div>
@@ -1440,38 +1525,38 @@ scoop install squadair/squadair</code>
             </picture>
             <span>SquadAir</span>
           </a>
-          <p class="body-6 text-secondary" style="max-inline-size: 36ch;">
+          <p class="body-6 text-secondary" style="max-inline-size: 36ch;" data-i18n="footer.desc">
             Open-source, zero-knowledge P2P voice chat and 1080p60 screen sharing built in pure Rust under the GNU AGPLv3 License.
           </p>
         </div>
 
         <div>
-          <h2 class="title-4">Product</h2>
+          <h2 class="title-4" data-i18n="footer.colProduct">Product</h2>
           <ul class="footer-list body-6">
             <li><a href="https://apps.microsoft.com/detail/9PH8NXTQMC73" rel="noopener">Microsoft Store ($1.99)</a></li>
             <li><a href="https://snapcraft.io/squad-air" rel="noopener">Snap Store (Linux)</a></li>
             <li><a href="https://github.com/alivergg/homebrew-tap" rel="noopener">Homebrew Tap (macOS)</a></li>
             <li><a href="https://github.com/alivergg/scoop-bucket" rel="noopener">Scoop Bucket (Windows)</a></li>
             <li><a href="https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-android-arm64.apk" rel="noopener">Android APK (arm64-v8a)</a></li>
-            <li><a href="https://github.com/alivergg/squad-air/releases/latest">Latest Download (Free)</a></li>
-            <li><a href="https://github.com/alivergg/squad-air/releases">GitHub Releases</a></li>
-            <li><a href="https://github.com/alivergg/squad-air">Source Code</a></li>
-            <li><a href="#first-run">First Run &amp; SmartScreen</a></li>
+            <li><a href="https://github.com/alivergg/squad-air/releases/latest" data-i18n="footer.latestFree">Latest Download (Free)</a></li>
+            <li><a href="https://github.com/alivergg/squad-air/releases" data-i18n="footer.releases">GitHub Releases</a></li>
+            <li><a href="https://github.com/alivergg/squad-air" data-i18n="footer.sourceCode">Source Code</a></li>
+            <li><a href="#first-run" data-i18n="footer.firstRun">First Run &amp; SmartScreen</a></li>
           </ul>
         </div>
 
         <div>
-          <h2 class="title-4">Documentation</h2>
+          <h2 class="title-4" data-i18n="footer.colDocs">Documentation</h2>
           <ul class="footer-list body-6">
-            <li><a href="security.html">Security Specification</a></li>
-            <li><a href="privacy.html">Privacy Policy</a></li>
-            <li><a href="terms.html">Terms of Use</a></li>
+            <li><a href="security.html" data-i18n="footer.securitySpec">Security Specification</a></li>
+            <li><a href="privacy.html" data-i18n="footer.privacyPolicy">Privacy Policy</a></li>
+            <li><a href="terms.html" data-i18n="footer.terms">Terms of Use</a></li>
             <li><a href="/.well-known/security.txt">security.txt</a></li>
           </ul>
         </div>
 
         <div>
-          <h2 class="title-4">Contact</h2>
+          <h2 class="title-4" data-i18n="footer.colContact">Contact</h2>
           <ul class="footer-list body-6">
             <li><a href="mailto:support@squadair.app">support@squadair.app</a></li>
             <li><a href="mailto:security@squadair.app">security@squadair.app</a></li>
@@ -1481,8 +1566,8 @@ scoop install squadair/squadair</code>
       </div>
 
       <div class="footer-bottom caption-2">
-        <span>SquadAir Contributors · GNU AGPLv3</span>
-        <span>Zero cookies · Zero analytics · Zero accounts</span>
+        <span data-i18n="footer.copy">SquadAir Contributors · GNU AGPLv3</span>
+        <span data-i18n="footer.zero">Zero cookies · Zero analytics · Zero accounts</span>
       </div>
     </div>
   </footer>

@@ -2509,3 +2509,78 @@ input[type="range"] {
     background-color: Highlight;
   }
 }
+
+/* Header Language Switcher & LAN Clubs Spotlight */
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+}
+
+.lang-btn {
+  min-block-size: 28px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
+}
+
+.lang-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-raised);
+}
+
+.lang-btn[aria-pressed="true"] {
+  background-color: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.lan-club-banner {
+  margin-block-start: var(--space-300);
+  padding: var(--space-300);
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-200);
+}
+
+.lan-club-banner-copy {
+  display: grid;
+  gap: var(--space-75);
+  max-inline-size: 62ch;
+}
+
+.lan-club-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-100);
+}
+
+@media (max-width: 479px) {
+  .lang-switcher {
+    padding: 2px;
+  }
+
+  .lang-btn {
+    padding: 2px 5px;
+    font-size: 0.7rem;
+  }
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.squadair.mobile",
+      "sha256_cert_fingerprints": [
+        "8B:14:4F:A7:A8:CA:2A:88:F4:D9:DE:6A:83:DF:17:66:BD:8B:C5:BA:97:62:65:7A:15:EE:BC:FC:AF:BA:C0:0F"
+      ]
+    }
+  }
+]
+
