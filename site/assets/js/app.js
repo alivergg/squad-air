@@ -959,6 +959,7 @@
 
       if (prefersReducedMotion) {
         video.removeAttribute("autoplay");
+        video.setAttribute("controls", "");
         video.pause();
       }
     });
@@ -979,8 +980,10 @@
           for (const entry of entries) {
             const video = entry.target;
             if (entry.isIntersecting) {
-              if (video.getAttribute("preload") === "none") {
-                video.setAttribute("preload", "metadata");
+              if (video.getAttribute("preload") === "none" && !video.dataset.mediaLoaded) {
+                video.dataset.mediaLoaded = "1";
+                video.setAttribute("preload", "auto");
+                video.load();
               }
               tryPlay(video);
             } else {
