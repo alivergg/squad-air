@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical Architecture &amp; Protocol Reference — SquadAir</title>
+  <meta name="description" content="Deep technical specification of SquadAir's 6-crate Rust workspace, ChaCha20-Poly1305 wire format, 3-tier UDP transport, DSP pipeline, CPU screen-share codec, and P2P relay tree.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#181818">
+  <link rel="canonical" href="https://squadair.app/technical.html">
+  <link rel="icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
+  <link rel="stylesheet" href="assets/css/main.css?v=20261204">
+  <script defer src="assets/js/app.js?v=20261204"></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="site-logo">
+        <picture>
+          <source type="image/webp" srcset="assets/img/app-icon-64.webp">
+          <img src="assets/img/app-icon-64.png" width="28" height="28" class="brand-icon" alt="" aria-hidden="true">
+        </picture>
+        <span>SquadAir</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <div id="site-menu" class="site-menu">
+          <ul class="site-menu-links">
+            <li><a href="/" class="body-5">Home</a></li>
+            <li><a href="technical.html" class="body-5" aria-current="page">Technical</a></li>
+            <li><a href="security.html" class="body-5">Security</a></li>
+            <li><a href="privacy.html" class="body-5">Privacy</a></li>
+            <li><a href="terms.html" class="body-5">Terms</a></li>
+          </ul>
+        </div>
+      </nav>
+      <div class="header-actions">
+        <a href="https://github.com/alivergg/squad-air" class="btn btn--secondary button-sm" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container doc-page">
+    <div class="doc-shell">
+      <article class="doc-article">
+        <header class="doc-header">
+          <div class="section-kicker caption-1">
+            <span class="status-led status-led--cobalt" aria-hidden="true"></span>
+            <span>6-Crate Rust Workspace · GNU AGPLv3</span>
+          </div>
+          <h1 id="main-content" class="heading-2" tabindex="-1">Technical Architecture &amp; Wire Protocol</h1>
+          <p class="body-3 text-secondary">
+            Every constant, TTL, codec, and transport rule on this page is traced directly to the SquadAir source repository (184 passing Rust workspace unit and E2E tests).
+          </p>
+        </header>
+
+        <section class="doc-section">
+          <h2 class="heading-4">1. Six-Crate Rust Workspace</h2>
+          <div class="doc-table-wrap">
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="body-5">Crate</th>
+                  <th scope="col" class="body-5">Responsibility</th>
+                </tr>
+              </thead>
+              <tbody class="body-6">
+                <tr><td class="mono-num">squad-proto</td><td>Big-endian wire encoding (<span class="mono-num">MAX_UDP_PAYLOAD = 1200 B</span>, <span class="mono-num">MAX_ROOM_PEERS = 10</span>), <span class="mono-num">ChaCha20-Poly1305</span> AEAD, <span class="mono-num">BLAKE3</span> room key derivation, randomized per-session sequence epochs, 128/2048 replay windows, <span class="mono-num">squad://</span> URI parser.</td></tr>
+                <tr><td class="mono-num">squad-rendezvous</td><td>Stateless Tokio UDP coordinator (<span class="mono-num">1.8 MiB</span> native binary on macOS ARM64, single UDP port <span class="mono-num">3478</span>). Volatile RAM only; <span class="mono-num">6 s</span> peer TTL, <span class="mono-num">15 s</span> presence TTL, <span class="mono-num">600 s</span> 6-digit code TTL, <span class="mono-num">60 s</span> rate-limit buckets, opt-in <span class="mono-num">--enable-relay</span>.</td></tr>
+                <tr><td class="mono-num">squad-dsp</td><td>48 kHz mono <span class="mono-num">10 ms</span> (480 samples) audio engine using <span class="mono-num">cpal</span> (desktop) / <span class="mono-num">libaaudio.so</span> (Android) + <span class="mono-num">ringbuf</span> SPSC buffers, <span class="mono-num">rubato</span> FFT resampling, Opus (<span class="mono-num">24/40/64/96 kbps</span> desktop, default <span class="mono-num">40 kbps</span>; <span class="mono-num">96 kbps</span> stream audio), in-band FEC, PLC, <span class="mono-num">RNNoise</span> (default on), WebRTC <span class="mono-num">AEC3</span> (default off), optional BYO <span class="mono-num">DeepFilterNet3</span> ONNX (desktop only), and 4 static jitter profiles (<span class="mono-num">10/20/30/50 ms</span>).</td></tr>
+                <tr><td class="mono-num">squad-video</td><td>Screen/window capture (Windows DXGI Desktop Duplication + GDI fallback; macOS CoreGraphics; Linux capture not yet implemented) and a multi-threaded CPU 4-lane JPEG-stripe + 64×64 dirty-tile / Deflate codec with interleaved 5+1 <span class="mono-num">XOR-FEC</span>.</td></tr>
+                <tr><td class="mono-num">squad-core</td><td>Shared desktop + Android networking core: 3-tier UDP mesh, P2P stream relay tree (<span class="mono-num">DIRECT_STREAM_FANOUT = 2</span>, <span class="mono-num">RELAY_NODE_FANOUT = 2</span>), AIMD <span class="mono-num">AutoBitrateController</span>, <span class="mono-num">SPAKE2</span> &amp; <span class="mono-num">X25519</span> crypto, encrypted chat history (<span class="mono-num">30</span> msgs/room) &amp; 512 MiB file swarm, LAN broadcast (<span class="mono-num">UDP 3479</span>), UniFFI Android bindings.</td></tr>
+                <tr><td class="mono-num">squad-client</td><td>Native <span class="mono-num">iced</span> 0.13 desktop UI, <span class="mono-num">wgpu</span> fragment shader video renderer, Win32/AppKit click-through HUD overlay (default opacity <span class="mono-num">82%</span>), system tray &amp; RAM trimming (Windows/macOS), 10 Fluent localizations, GitHub <span class="mono-num">SHA256SUMS.txt</span> updater.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <h2 class="heading-4">2. Screen-Share Codec, Relay Tree &amp; Adaptive Bitrate</h2>
+          <p class="body-6">
+            SquadAir currently encodes screen shares entirely on the CPU using a custom 4-lane parallel JPEG-stripe IDR encoder and 64×64 dirty-tile P-frames (falling back to IDR when more than 50% of tiles change or when exceeding the P-frame byte budget). Native GPU encoders (VideoToolbox, NVENC, AMF, QSV, VA-API) are not wired in yet and remain on the engineering roadmap.
+          </p>
+          <ul class="body-6">
+            <li><strong>Resolutions &amp; FPS:</strong> <span class="mono-num">720p</span>, <span class="mono-num">1080p</span> (default), or <span class="mono-num">Native</span> at <span class="mono-num">30</span> or <span class="mono-num">60 FPS</span> (default <span class="mono-num">60</span>).</li>
+            <li><strong>Bitrate &amp; ABR:</strong> <span class="mono-num">Auto</span> mode (default; e.g. <span class="mono-num">14 Mbps</span> anchor at 1080p60) plus manual presets (<span class="mono-num">8 / 12 / 20 / 30 Mbps</span>). In Auto mode, AIMD congestion control backs off on PLI bursts (-20%) or TX queue drops (-15%) down to a <span class="mono-num">2.5 Mbps</span> floor and recovers gradually when stable.</li>
+            <li><strong>P2P Forwarding Tree:</strong> When more than 2 viewers watch a stream, the streamer builds a balanced tree (2 direct children from the streamer, up to 2 forwarded children per desktop relay-capable viewer; Android stays leaf-only) to avoid linear <span class="mono-num">N-1</span> upload multiplication.</li>
+            <li><strong>Zero Viewers:</strong> Both video capture/encoding and loopback system audio capture/encoding stay stopped when zero viewers are subscribed (and local preview is off).</li>
+          </ul>
+        </section>
+
+        <section class="doc-section">
+          <h2 class="heading-4">3. Cryptography &amp; Trust Model</h2>
+          <ul class="body-6">
+            <li><strong>Room Media &amp; Chat:</strong> <span class="mono-num">ChaCha20-Poly1305</span> with 256-bit key derived from the 256-bit room secret via <span class="mono-num">blake3::derive_key</span>. Each session randomizes the upper 32-bit epoch of its 64-bit sequence counters to avoid deterministic nonce reuse on rejoin.</li>
+            <li><strong>6-Digit Codes (<span class="mono-num">SPAKE2 Ed25519Group</span>):</strong> A passive coordinator never receives the room secret because the SPAKE2 reply and sealed invite travel P2P. However, because the 6-digit code itself is registered on the coordinator for discovery, a malicious active coordinator could run SPAKE2 against the host. For untrusted coordinators, share full <span class="mono-num">squad://</span> invite links directly or self-host <span class="mono-num">squad-rendezvous</span>.</li>
+            <li><strong>Local Storage:</strong> <span class="mono-num">config.toml</span> (contains local X25519 identity secret and saved room URIs), <span class="mono-num">friends.json</span>, and encrypted per-room chat history (<span class="mono-num">SQH1</span> ChaCha20-Poly1305) are written atomically with Unix <span class="mono-num">0600</span> permissions (Windows uses user-profile ACLs; OS keychain integration is not yet implemented).</li>
+            <li><strong>Audit Status:</strong> No independent third-party cryptographic audit has been completed yet.</li>
+          </ul>
+        </section>
+
+        <section class="doc-section">
+          <h2 class="heading-4">4. Self-Hosting <span class="mono-num">squad-rendezvous</span></h2>
+          <p class="body-6">
+            Deploy with Docker (<span class="mono-num">read_only: true</span>, <span class="mono-num">cap_drop: ["ALL"]</span>, <span class="mono-num">3478/udp</span>) or run the standalone binary:
+          </p>
+          <pre class="install-code mono-num" style="padding: 14px; border-radius: 10px; background: #141414; border: 1px solid rgba(255,255,255,0.08); overflow-x: auto;"># Signaling only (default; relay disabled)
+squad-rendezvous --bind 0.0.0.0:3478
+
+# With opt-in Tier 3 voice &amp; chat relay (blocks video &amp; file transfers)
+squad-rendezvous --bind 0.0.0.0:3478 --enable-relay</pre>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom caption-2">
+        <span>SquadAir Contributors · GNU AGPLv3</span>
+        <span><a href="/">Home</a> · <a href="security.html">Security</a> · <a href="privacy.html">Privacy</a></span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

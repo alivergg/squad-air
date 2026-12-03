@@ -38,6 +38,8 @@
     const menuBtn = header.querySelector(".menu-button");
     if (!inner || !menu || !menuBtn) return;
 
+    const langMenu = header.querySelector("#lang-menu");
+    const langTrigger = header.querySelector("#lang-trigger");
     const supportsNativePopover = Object.hasOwn(HTMLElement.prototype, "popover");
     let lastHeaderWidth = header.getBoundingClientRect().width;
 
@@ -47,12 +49,17 @@
         : menu.classList.contains(":popover-open");
     }
 
+    function setExpanded(expanded) {
+      menuBtn.setAttribute("aria-expanded", String(Boolean(expanded)));
+    }
+
     function openMenu() {
       if (supportsNativePopover) {
         if (!menu.matches(":popover-open")) menu.showPopover();
       } else {
         menu.classList.add(":popover-open");
       }
+      setExpanded(true);
     }
 
     function closeMenu() {
@@ -60,6 +67,19 @@
         if (menu.matches(":popover-open")) menu.hidePopover();
       } else {
         menu.classList.remove(":popover-open");
+      }
+      setExpanded(false);
+    }
+
+    function closeLangDropdown() {
+      if (!langMenu) return;
+      if (supportsNativePopover) {
+        if (langMenu.matches(":popover-open")) langMenu.hidePopover();
+      } else {
+        langMenu.classList.remove(":popover-open");
+      }
+      if (langTrigger) {
+        langTrigger.setAttribute("aria-expanded", "false");
       }
     }
 
@@ -82,11 +102,15 @@
       if (fitsInline) {
         header.classList.add("is-wide");
         menu.removeAttribute("popover");
+        setExpanded(false);
       } else {
         header.classList.remove("is-wide");
+        closeLangDropdown();
         menu.setAttribute("popover", "auto");
         if (wasOpen) {
           openMenu();
+        } else {
+          setExpanded(false);
         }
       }
 
@@ -95,7 +119,11 @@
       });
     }
 
-    if (!supportsNativePopover) {
+    if (supportsNativePopover) {
+      menu.addEventListener("toggle", (event) => {
+        setExpanded(event.newState === "open");
+      });
+    } else {
       menuBtn.addEventListener("click", () => {
         if (isMenuOpen()) closeMenu();
         else openMenu();
@@ -211,6 +239,7 @@
   /* 2. OS Auto-Detection & Download Switcher */
   function initPlatformDownload() {
     const labelNodes = document.querySelectorAll("[data-download-label]");
+    const linkNodes = document.querySelectorAll("[data-download-link]");
     const artifactNodes = document.querySelectorAll("[data-download-artifact]");
     const osButtons = document.querySelectorAll("[data-os-switch]");
     const heroInstallLabel = document.querySelector("[data-hero-install-label]");
@@ -221,8 +250,9 @@
       windows: {
         labelKey: "platform.windows.label",
         labelDefault: "Download for Windows (.exe)",
+        href: "https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-Setup-windows-x86_64.exe",
         artifactKey: "platform.windows.artifact",
-        artifactDefault: "SquadAir-Setup-windows-x86_64.exe · Standalone installer · Windows 10 & 11",
+        artifactDefault: "SquadAir-Setup-windows-x86_64.exe · 35.5 MiB · Windows 10 & 11 (x86_64)",
         installLabelKey: "platform.windows.installLabel",
         installLabelDefault: "Install with Scoop (Windows):",
         installCmd: "scoop bucket add squadair https://github.com/alivergg/scoop-bucket && scoop install squadair/squadair",
@@ -231,8 +261,9 @@
       macos: {
         labelKey: "platform.macos.label",
         labelDefault: "Download for macOS (.pkg)",
+        href: "https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-Installer-macos-arm64.pkg",
         artifactKey: "platform.macos.artifact",
-        artifactDefault: "SquadAir-Installer-macos-arm64.pkg · Apple Silicon installer · macOS 13+",
+        artifactDefault: "SquadAir-Installer-macos-arm64.pkg · 11.7 MiB · Apple Silicon (arm64) · macOS 13+",
         installLabelKey: "platform.macos.installLabel",
         installLabelDefault: "Install with Homebrew (macOS arm64):",
         installCmd: "brew install --cask alivergg/tap/squadair",
@@ -240,9 +271,10 @@
       },
       linux: {
         labelKey: "platform.linux.label",
-        labelDefault: "Download for Linux",
+        labelDefault: "Download for Linux (x86_64)",
+        href: "#install",
         artifactKey: "platform.linux.artifact",
-        artifactDefault: "Snap Store (squad-air) & native .deb / .rpm / Arch / .tar.gz · Linux x86_64",
+        artifactDefault: "Snap Store (squad-air) & .deb / .rpm / Arch / .tar.gz · Linux x86_64",
         installLabelKey: "platform.linux.installLabel",
         installLabelDefault: "Install from Snap Store (Linux):",
         installCmd: "sudo snap install squad-air",
@@ -251,8 +283,9 @@
       android: {
         labelKey: "platform.android.label",
         labelDefault: "Download for Android (.apk)",
+        href: "https://github.com/alivergg/squad-air/releases/latest/download/SquadAir-android-arm64.apk",
         artifactKey: "platform.android.artifact",
-        artifactDefault: "SquadAir-android-arm64.apk · Signed arm64-v8a APK · Android 8.0+",
+        artifactDefault: "SquadAir-android-arm64.apk · 14.2 MiB · Signed arm64-v8a · Android 8.0+",
         installLabelKey: "platform.android.installLabel",
         installLabelDefault: "Sideload via ADB (Android arm64-v8a):",
         installCmd: "adb install -r SquadAir-android-arm64.apk",
@@ -284,6 +317,9 @@
 
       for (const el of labelNodes) {
         el.textContent = translatedLabel;
+      }
+      for (const link of linkNodes) {
+        link.setAttribute("href", spec.href);
       }
       for (const el of artifactNodes) {
         el.textContent = translatedArtifact;
@@ -892,6 +928,80 @@
     });
   }
 
+  /* 8. Viewport-Gated Media Videos (IntersectionObserver + reduced-motion + fallback) */
+  function initMediaVideos() {
+    const videos = Array.from(document.querySelectorAll("video[data-media-video]"));
+    if (!videos.length) return;
+
+    function fallbackToPoster(video) {
+      const posterSrc = video.getAttribute("poster") || "assets/img/lobby.png";
+      const img = document.createElement("img");
+      img.src = posterSrc;
+      img.width = Number(video.getAttribute("width")) || 1280;
+      img.height = Number(video.getAttribute("height")) || 720;
+      img.alt = video.getAttribute("aria-label") || "SquadAir preview";
+      img.className = "media-fallback";
+      img.loading = video.hasAttribute("data-hero-video") ? "eager" : "lazy";
+      video.replaceWith(img);
+    }
+
+    videos.forEach((video) => {
+      const sources = Array.from(video.querySelectorAll("source"));
+      let failedSources = 0;
+      sources.forEach((src) => {
+        src.addEventListener("error", () => {
+          failedSources += 1;
+          if (failedSources >= sources.length) {
+            fallbackToPoster(video);
+          }
+        });
+      });
+
+      if (prefersReducedMotion) {
+        video.removeAttribute("autoplay");
+        video.pause();
+      }
+    });
+
+    if (prefersReducedMotion) return;
+
+    const tryPlay = (video) => {
+      if (!video.isConnected) return;
+      const promise = video.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(() => {});
+      }
+    };
+
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const video = entry.target;
+            if (entry.isIntersecting) {
+              if (video.getAttribute("preload") === "none") {
+                video.setAttribute("preload", "metadata");
+              }
+              tryPlay(video);
+            } else {
+              video.pause();
+            }
+          }
+        },
+        { threshold: 0.2 }
+      );
+
+      videos.forEach((video) => {
+        if (video.hasAttribute("data-hero-video")) {
+          tryPlay(video);
+        }
+        io.observe(video);
+      });
+    } else {
+      videos.forEach(tryPlay);
+    }
+  }
+
   initNavbar();
   initSmoothAnchors();
   initPlatformDownload();
@@ -901,4 +1011,5 @@
   initReveals();
   initTaglineReveal();
   initFaqAccordion();
+  initMediaVideos();
 })();

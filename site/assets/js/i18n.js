@@ -2,9 +2,11 @@
   "use strict";
 
   var SUPPORTED_LANGS = ["en", "ru", "uk", "tr", "pt-BR"];
+  var LANG_LABELS = { en: "EN", ru: "RU", uk: "UK", tr: "TR", "pt-BR": "PT" };
   var DEFAULT_LANG = "en";
   var STORAGE_KEY = "squadair_lang";
   var BASE_PATH = "assets/i18n/";
+  var I18N_VERSION = "20261204";
 
   var cache = Object.create(null);
   var currentLang = DEFAULT_LANG;
@@ -24,6 +26,17 @@
     if (lower.indexOf("pt") === 0) return "pt-BR";
     if (lower.indexOf("en") === 0) return "en";
     return null;
+  }
+
+  function readQueryLang() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var raw = params.get("lang");
+      var normalized = normalizeLangTag(raw);
+      return normalized && isSupported(normalized) ? normalized : null;
+    } catch (_err) {
+      return null;
+    }
   }
 
   function readStoredLang() {
@@ -111,6 +124,11 @@
       var btnLang = btn.getAttribute("data-lang-btn");
       btn.setAttribute("aria-pressed", btnLang === lang ? "true" : "false");
     }
+    var code = LANG_LABELS[lang] || "EN";
+    var currentLabels = document.querySelectorAll("[data-lang-current]");
+    for (var j = 0; j < currentLabels.length; j += 1) {
+      currentLabels[j].textContent = code;
+    }
   }
 
   function applyDictionary(lang, dict) {
@@ -169,7 +187,7 @@
       return Promise.resolve(cache[lang]);
     }
 
-    var url = BASE_PATH + encodeURIComponent(lang) + ".json";
+    var url = BASE_PATH + encodeURIComponent(lang) + ".json?v=" + I18N_VERSION;
     return fetch(url, { credentials: "same-origin" }).then(function (response) {
       if (!response.ok) {
         throw new Error("Failed to load i18n dictionary for " + lang + " (" + response.status + ")");
@@ -184,6 +202,83 @@
     });
   }
 
+  function closeLangMenu() {
+    var menu = document.getElementById("lang-menu");
+    var trigger = document.getElementById("lang-trigger");
+    if (!menu) return;
+    if (Object.hasOwn(HTMLElement.prototype, "popover")) {
+      if (menu.matches(":popover-open")) {
+        menu.hidePopover();
+      }
+    } else {
+      menu.classList.remove(":popover-open");
+    }
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function positionLangMenuFallback(trigger, menu) {
+    if (typeof CSS !== "undefined" && CSS.supports && CSS.supports("position-area", "block-end")) {
+      return;
+    }
+    var rect = trigger.getBoundingClientRect();
+    var menuRect = menu.getBoundingClientRect();
+    var margin = 12;
+    var gap = 8;
+    var top = rect.bottom + gap;
+    if (top + menuRect.height > window.innerHeight - margin && rect.top - gap - menuRect.height >= margin) {
+      top = rect.top - gap - menuRect.height;
+    }
+    var left = rect.right - menuRect.width;
+    left = Math.max(margin, Math.min(left, window.innerWidth - menuRect.width - margin));
+    menu.style.top = Math.round(top) + "px";
+    menu.style.left = Math.round(left) + "px";
+  }
+
+  function initLangDropdown() {
+    var menu = document.getElementById("lang-menu");
+    var trigger = document.getElementById("lang-trigger");
+    if (!menu || !trigger || menu.getAttribute("data-dropdown-bound") === "true") return;
+    menu.setAttribute("data-dropdown-bound", "true");
+
+    var supportsPopover = Object.hasOwn(HTMLElement.prototype, "popover");
+
+    if (supportsPopover) {
+      menu.addEventListener("toggle", function (event) {
+        var isOpen = event.newState === "open";
+        trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        if (isOpen) {
+          positionLangMenuFallback(trigger, menu);
+        }
+      });
+    } else {
+      trigger.addEventListener("click", function () {
+        var opening = !menu.classList.contains(":popover-open");
+        if (opening) {
+          menu.classList.add(":popover-open");
+          trigger.setAttribute("aria-expanded", "true");
+          positionLangMenuFallback(trigger, menu);
+        } else {
+          closeLangMenu();
+        }
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && menu.classList.contains(":popover-open")) {
+          closeLangMenu();
+          trigger.focus();
+        }
+      });
+
+      document.addEventListener("click", function (event) {
+        if (menu.classList.contains(":popover-open") && !menu.contains(event.target) && !trigger.contains(event.target)) {
+          closeLangMenu();
+        }
+      });
+    }
+  }
+
   function bindLangButtons() {
     if (typeof document === "undefined") return;
     var buttons = document.querySelectorAll("[data-lang-btn]");
@@ -196,6 +291,9 @@
         var targetLang = target && target.dataset ? target.dataset.langBtn : null;
         if (targetLang) {
           setLang(targetLang);
+        }
+        if (target && target.closest && target.closest("#lang-menu")) {
+          closeLangMenu();
         }
       });
     }
@@ -254,7 +352,8 @@
 
   function init() {
     bindLangButtons();
-    var initialLang = readStoredLang() || detectBrowserLang();
+    initLangDropdown();
+    var initialLang = readQueryLang() || readStoredLang() || detectBrowserLang();
     return setLang(initialLang);
   }
 
