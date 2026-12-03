@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a crash, audio/video issue, or networking problem in SquadAir
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System & Architecture
+      options:
+        - Windows 11 (x86_64)
+        - Windows 10 (x86_64)
+        - macOS 13+ (Apple Silicon arm64)
+        - Linux X11 (x86_64)
+        - Linux Wayland (x86_64)
+        - Android 8.0+ (arm64-v8a)
+        - Self-hosted squad-rendezvous (Linux/Docker)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SquadAir Version & Install Channel
+      description: e.g. v1.10 via GitHub .exe, Microsoft Store, Scoop, Homebrew, Snap, or APK
+      placeholder: "v1.10 (GitHub .exe)"
+    validations:
+      required: true
+  - type: dropdown
+    id: nat
+    attributes:
+      label: Network / NAT Type (if networking or call issue)
+      options:
+        - Not applicable / UI bug
+        - Home router (Cone NAT)
+        - Strict / Symmetric NAT or Corporate Wi-Fi
+        - Mobile Hotspot / CGNAT
+        - Offline / Local LAN (UDP 3479)
+        - VPN active
+        - Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened & steps to reproduce
+      description: Clear steps to reproduce the issue and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Diagnostics
+      description: >
+        SquadAir does not write log files to disk. On macOS/Linux run `RUST_LOG=squad_client=debug,squad_core=debug squad-client` from a terminal; on Windows redirect output in PowerShell; on Android capture `adb logcat -s SquadAirRust`. Config paths: `%APPDATA%\squad-air` (Windows), `~/Library/Application Support/squad-air` (macOS), `~/.config/squad-air` (Linux). Remove any room secrets before posting!
+      render: text

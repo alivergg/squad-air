@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest a capability or platform improvement for SquadAir
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or platform limitation are you hitting?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it behave, and which OSes are affected?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Trade-offs / constraints
+      description: Mention any bandwidth, RAM, privacy, or compatibility considerations.
