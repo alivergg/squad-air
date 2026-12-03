@@ -1,3 +1,7 @@
+use crate::config::write_file_private;
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+use rand::RngCore;
 use squad_proto::{
     encode_peer_relay_datagram_into, encode_relay_datagram_into, ClientUuid, P2pHeader, P2pPayload,
     PeerId, RoomCipher, RoomId, BLOB_CHUNK_SIZE, INLINE_IMAGE_MAX_BYTES, MAX_RELAY_UDP_PAYLOAD,
@@ -268,6 +272,7 @@ pub struct SwarmChatManager {
     history_sync_attempts_left: u8,
     history_sync_next_at: Instant,
     room_id: Option<RoomId>,
+    room_secret: Option<[u8; 32]>,
     data_root: Option<PathBuf>,
     downloaded_index: HashMap<[u8; 16], DownloadedBlobRecord>,
     local_blobs: HashMap<[u8; 16], LocalBlobSource>,
@@ -290,6 +295,7 @@ impl SwarmChatManager {
             history_sync_attempts_left: MAX_RETRIES,
             history_sync_next_at: Instant::now(),
             room_id: None,
+            room_secret: None,
             data_root: None,
             downloaded_index: HashMap::new(),
             local_blobs: HashMap::new(),
@@ -304,6 +310,17 @@ impl SwarmChatManager {
 
     pub fn set_room_persistence(&mut self, room_id: RoomId, data_root: PathBuf) {
         self.room_id = Some(room_id);
+        self.data_root = Some(data_root);
+    }
+
+    pub fn set_room_persistence_with_secret(
+        &mut self,
+        room_id: RoomId,
+        room_secret: [u8; 32],
+        data_root: PathBuf,
+    ) {
+        self.room_id = Some(room_id);
+        self.room_secret = Some(room_secret);
         self.data_root = Some(data_root);
     }
 
@@ -369,7 +386,7 @@ impl SwarmChatManager {
         let Some(room_id) = self.room_id else {
             return;
         };
-        let mut entries = read_room_history_file(&root, &room_id);
+        let mut entries = read_room_history_file(&root, &room_id, self.room_secret.as_ref());
         entries.sort_by_key(|e| (e.timestamp_ms, e.msg_id));
         if entries.len() > HISTORY_LIMIT {
             let drop_n = entries.len() - HISTORY_LIMIT;
@@ -597,7 +614,7 @@ impl SwarmChatManager {
             return;
         };
         let entries: Vec<HistoryEntry> = self.history.iter().cloned().collect();
-        let _ = write_room_history_file(root, room_id, &entries);
+        let _ = write_room_history_file(root, room_id, self.room_secret.as_ref(), &entries);
     }
 
     fn record_downloaded_blob(
@@ -1868,15 +1885,16 @@ fn read_downloaded_blobs_index(root: &Path) -> Vec<DownloadedBlobRecord> {
     out
 }
 
+const HISTORY_ENC_MAGIC: &[u8; 4] = b"SQH1";
+const HISTORY_KDF_CONTEXT: &str = "squad-air-history-at-rest-v1";
+
 fn write_room_history_file(
     root: &Path,
     room_id: &RoomId,
+    room_secret: Option<&[u8; 32]>,
     entries: &[HistoryEntry],
 ) -> Result<(), String> {
     let path = room_history_path(root, room_id);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let mut out = String::from("[\n");
     for (idx, e) in entries.iter().enumerate() {
         if idx > 0 {
@@ -1924,12 +1942,71 @@ fn write_room_history_file(
         }
     }
     out.push_str("\n]\n");
-    fs::write(path, out).map_err(|e| e.to_string())
+
+    let bytes = if let Some(secret) = room_secret {
+        let mut derived = blake3::derive_key(HISTORY_KDF_CONTEXT, secret);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&derived));
+        for b in &mut derived {
+            unsafe { std::ptr::write_volatile(b, 0) };
+        }
+        let mut nonce_bytes = [0u8; 12];
+        rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce_bytes),
+                Payload {
+                    msg: out.as_bytes(),
+                    aad: room_id,
+                },
+            )
+            .map_err(|_| "history encryption failed".to_string())?;
+        let mut blob = Vec::with_capacity(HISTORY_ENC_MAGIC.len() + nonce_bytes.len() + ct.len());
+        blob.extend_from_slice(HISTORY_ENC_MAGIC);
+        blob.extend_from_slice(&nonce_bytes);
+        blob.extend_from_slice(&ct);
+        blob
+    } else {
+        out.into_bytes()
+    };
+
+    write_file_private(&path, &bytes).map_err(|e| e.to_string())
 }
 
-fn read_room_history_file(root: &Path, room_id: &RoomId) -> Vec<HistoryEntry> {
-    let Ok(raw) = fs::read_to_string(room_history_path(root, room_id)) else {
+fn read_room_history_file(
+    root: &Path,
+    room_id: &RoomId,
+    room_secret: Option<&[u8; 32]>,
+) -> Vec<HistoryEntry> {
+    let Ok(bytes) = fs::read(room_history_path(root, room_id)) else {
         return Vec::new();
+    };
+    let raw = if bytes.starts_with(HISTORY_ENC_MAGIC) && bytes.len() > 16 {
+        let Some(secret) = room_secret else {
+            return Vec::new();
+        };
+        let mut derived = blake3::derive_key(HISTORY_KDF_CONTEXT, secret);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&derived));
+        for b in &mut derived {
+            unsafe { std::ptr::write_volatile(b, 0) };
+        }
+        let Ok(pt) = cipher.decrypt(
+            Nonce::from_slice(&bytes[4..16]),
+            Payload {
+                msg: &bytes[16..],
+                aad: room_id,
+            },
+        ) else {
+            return Vec::new();
+        };
+        let Ok(s) = String::from_utf8(pt) else {
+            return Vec::new();
+        };
+        s
+    } else {
+        let Ok(s) = String::from_utf8(bytes) else {
+            return Vec::new();
+        };
+        s
     };
     let mut entries = Vec::new();
     for obj in parse_json_object_array(&raw) {

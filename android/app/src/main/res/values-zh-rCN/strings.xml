@@ -152,6 +152,13 @@
     <string name="update_banner_download">下载</string>
     <string name="update_banner_ready">%1$s 已准备好安装</string>
     <string name="update_banner_failed">更新 %1$s 失败：%2$s</string>
+    <string name="update_sig_mismatch_title">需要一次性重新安装 (%1$s)</string>
+    <string name="update_sig_mismatch_body">此版本使用了新的永久签名密钥，因此 Android 要求先卸载旧版本再安装更新。重新安装后，今后的所有更新都可以直接覆盖安装。</string>
+    <string name="update_sig_mismatch_data_warning">由于已禁用备份，卸载应用会清除本地数据（个人资料、好友列表、已保存的频道和设置）。</string>
+    <string name="update_sig_mismatch_saved_downloads">已验证的 APK 已保存到“下载”目录 (%1$s)。卸载当前版本后，可直接从“下载”目录或 GitHub 发布页面安装。</string>
+    <string name="update_sig_mismatch_release_hint">请打开 GitHub 发布页面，以便在卸载当前版本后下载并安装 APK。</string>
+    <string name="update_sig_mismatch_uninstall_btn">卸载当前版本</string>
+    <string name="update_sig_mismatch_open_release_btn">打开发布页面</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">后台与通话稳定性</string>

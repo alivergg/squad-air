@@ -152,6 +152,13 @@
     <string name="update_banner_download">Завантажити</string>
     <string name="update_banner_ready">Версія %1$s готова до встановлення</string>
     <string name="update_banner_failed">Помилка оновлення %1$s: %2$s</string>
+    <string name="update_sig_mismatch_title">Потрібна одноразова перевстановка (%1$s)</string>
+    <string name="update_sig_mismatch_body">Цей реліз підписано новим постійним ключем, тому Android вимагає один раз видалити стару версію перед встановленням оновлення. Після цього всі майбутні оновлення встановлюватимуться поверх без видалення.</string>
+    <string name="update_sig_mismatch_data_warning">Видалення зітре локальні дані застосунку (профіль, друзів, збережені канали та налаштування), оскільки резервне копіювання вимкнено.</string>
+    <string name="update_sig_mismatch_saved_downloads">Перевірений APK збережено в «Завантаження» (%1$s). Видаліть поточну версію, а потім встановіть файл із «Завантажень» або зі сторінки релізу на GitHub.</string>
+    <string name="update_sig_mismatch_release_hint">Відкрийте сторінку релізу на GitHub, щоб завантажити та встановити APK після видалення поточної версії.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Видалити поточну версію</string>
+    <string name="update_sig_mismatch_open_release_btn">Відкрити сторінку релізу</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Робота у фоні та надійність дзвінків</string>

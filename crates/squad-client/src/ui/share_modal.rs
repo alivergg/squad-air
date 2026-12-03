@@ -15,7 +15,10 @@ use iced::{
     },
     Background, Border, Color, Element, Length, Shadow, Theme, Vector,
 };
-use squad_video::{CaptureTarget, StreamFps, StreamResolution, VideoCodec};
+use squad_video::{
+    compute_auto_bitrate_bps, CaptureTarget, StreamBitrateMode, StreamFps, StreamResolution,
+    VideoCodec, STREAM_BITRATE_PRESETS_BPS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShareSourceTab {
@@ -242,6 +245,21 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
     .spacing(8)
     .align_y(Vertical::Center);
 
+    let (est_w, est_h) = app
+        .capture_targets
+        .get(app.selected_capture_target_idx)
+        .map(|t| {
+            let (w, h) = t.native_dimensions();
+            app.share_resolution.target_dimensions(w, h)
+        })
+        .unwrap_or_else(|| app.share_resolution.target_dimensions(1920, 1080));
+    let auto_bps = compute_auto_bitrate_bps(est_w, est_h, app.share_fps.as_u8(), app.share_codec);
+    let auto_mbps = (auto_bps + 500_000) / 1_000_000;
+    let auto_label = app.tf(
+        "share-bitrate-auto-hint",
+        &[("mbps", fluent_bundle::FluentValue::from(auto_mbps))],
+    );
+
     let fps_row = row![
         text(app.t("share-fps"))
             .size(12)
@@ -255,25 +273,34 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
             .padding([7, 12])
             .style(pill_chip_button(app.share_fps == StreamFps::Fps60))
             .on_press(Message::SetShareFps(StreamFps::Fps60)),
-        horizontal_space(),
-        text(app.t("share-bitrate"))
-            .size(12)
-            .color(M3_ON_SURFACE_VARIANT),
-        button(text("6 Mbps").size(12))
-            .padding([7, 10])
-            .style(pill_chip_button(app.share_bitrate_bps == 6_000_000))
-            .on_press(Message::SetShareBitrate(6_000_000)),
-        button(text("8 Mbps").size(12))
-            .padding([7, 10])
-            .style(pill_chip_button(app.share_bitrate_bps == 8_000_000))
-            .on_press(Message::SetShareBitrate(8_000_000)),
-        button(text("12 Mbps").size(12))
-            .padding([7, 10])
-            .style(pill_chip_button(app.share_bitrate_bps == 12_000_000))
-            .on_press(Message::SetShareBitrate(12_000_000)),
     ]
     .spacing(8)
     .align_y(Vertical::Center);
+
+    let mut bitrate_row = row![
+        text(app.t("share-bitrate"))
+            .size(12)
+            .color(M3_ON_SURFACE_VARIANT)
+            .width(Length::Fixed(120.0)),
+        button(text(auto_label).size(12))
+            .padding([7, 10])
+            .style(pill_chip_button(
+                app.share_bitrate_mode == StreamBitrateMode::Auto
+            ))
+            .on_press(Message::SetShareBitrate(StreamBitrateMode::Auto)),
+    ]
+    .spacing(8)
+    .align_y(Vertical::Center);
+
+    for &bps in STREAM_BITRATE_PRESETS_BPS {
+        let mode = StreamBitrateMode::Manual(bps);
+        bitrate_row = bitrate_row.push(
+            button(text(mode.short_label()).size(12))
+                .padding([7, 10])
+                .style(pill_chip_button(app.share_bitrate_mode == mode))
+                .on_press(Message::SetShareBitrate(mode)),
+        );
+    }
 
     let codec_row = row![
         text(app.t("share-codec"))
@@ -335,6 +362,7 @@ pub fn view_share_modal(app: &SquadApp) -> Element<'_, Message> {
             source_list,
             resolution_row,
             fps_row,
+            bitrate_row,
             codec_row,
             audio_row,
             footer

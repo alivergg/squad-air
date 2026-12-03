@@ -152,6 +152,13 @@
     <string name="update_banner_download">Descargar</string>
     <string name="update_banner_ready">%1$s lista para instalar</string>
     <string name="update_banner_failed">Error en actualización %1$s: %2$s</string>
+    <string name="update_sig_mismatch_title">Se requiere reinstalar una vez (%1$s)</string>
+    <string name="update_sig_mismatch_body">Esta versión usa una nueva clave de firma permanente, por lo que Android requiere desinstalar la versión anterior una vez antes de instalar la actualización. Después, todas las actualizaciones futuras se instalarán directamente encima.</string>
+    <string name="update_sig_mismatch_data_warning">Desinstalar la app borrará los datos locales (perfil, amigos, canales guardados y ajustes) porque las copias de seguridad están desactivadas.</string>
+    <string name="update_sig_mismatch_saved_downloads">El APK verificado se guardó en Descargas (%1$s). Desinstala la versión actual e instálalo desde Descargas o desde la página de lanzamientos en GitHub.</string>
+    <string name="update_sig_mismatch_release_hint">Abre la página de lanzamientos en GitHub para descargar e instalar el APK después de desinstalar la versión actual.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Desinstalar versión actual</string>
+    <string name="update_sig_mismatch_open_release_btn">Abrir página del lanzamiento</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Segundo plano y fiabilidad de llamadas</string>

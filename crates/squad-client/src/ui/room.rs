@@ -502,6 +502,7 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
     let act_mode = app.config.activation_mode;
 
     let share_btn = if app.is_local_sharing {
+        let telemetry = crate::net::current_stream_telemetry();
         let stop_content: Element<'_, Message> = if app.local_stream_subscribers > 0 {
             row![
                 icon(IconKind::StopScreenShare, 20.0),
@@ -513,12 +514,33 @@ pub fn view_room(app: &SquadApp) -> Element<'_, Message> {
         } else {
             icon(IconKind::StopScreenShare, 20.0)
         };
+        let stop_tip = if telemetry.relayed_viewers > 0 {
+            app.tf(
+                "stream-viewers-mesh",
+                &[
+                    (
+                        "total",
+                        fluent_bundle::FluentValue::from(telemetry.total_viewers()),
+                    ),
+                    (
+                        "direct",
+                        fluent_bundle::FluentValue::from(telemetry.direct_viewers),
+                    ),
+                    (
+                        "relayed",
+                        fluent_bundle::FluentValue::from(telemetry.relayed_viewers),
+                    ),
+                ],
+            )
+        } else {
+            format!("Stop sharing ({} watching)", app.local_stream_subscribers)
+        };
         with_tooltip(
             button(stop_content)
                 .padding([10, 14])
                 .style(pill_danger_button)
                 .on_press(Message::StopScreenShare),
-            format!("Stop sharing ({} watching)", app.local_stream_subscribers),
+            stop_tip,
             Position::Top,
         )
     } else if app.has_relayed_peer() {

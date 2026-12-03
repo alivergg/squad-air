@@ -283,3 +283,8 @@ err-short-code-len = Enter a 6-digit code (e.g. 482-910)
 err-short-code-invalid = Enter a valid 6-digit voice code
 status-calling-friend = Calling friend...
 fallback-friend-name = Friend
+
+share-bitrate-auto = Auto
+share-bitrate-auto-hint = Auto ({ $mbps } Mbps)
+stream-relay-badge = Mesh Relay
+stream-viewers-mesh = { $total } watching ({ $direct } direct, { $relayed } mesh)

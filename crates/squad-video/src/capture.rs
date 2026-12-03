@@ -124,6 +124,115 @@ impl VideoCodec {
     }
 }
 
+pub const BITRATE_AUTO: u32 = 0;
+pub const MIN_MANUAL_BITRATE_BPS: u32 = 2_000_000;
+pub const MAX_MANUAL_BITRATE_BPS: u32 = 40_000_000;
+pub const STREAM_BITRATE_PRESETS_BPS: &[u32] = &[8_000_000, 12_000_000, 20_000_000, 30_000_000];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum StreamBitrateMode {
+    #[default]
+    Auto,
+    Manual(u32),
+}
+
+impl StreamBitrateMode {
+    pub fn from_config_bps(bps: u32) -> Self {
+        if bps == BITRATE_AUTO {
+            Self::Auto
+        } else {
+            Self::Manual(bps.clamp(MIN_MANUAL_BITRATE_BPS, MAX_MANUAL_BITRATE_BPS))
+        }
+    }
+
+    pub fn to_config_bps(self) -> u32 {
+        match self {
+            Self::Auto => BITRATE_AUTO,
+            Self::Manual(bps) => bps.clamp(MIN_MANUAL_BITRATE_BPS, MAX_MANUAL_BITRATE_BPS),
+        }
+    }
+
+    pub fn from_option(opt: Option<u32>) -> Self {
+        match opt {
+            None | Some(BITRATE_AUTO) => Self::Auto,
+            Some(bps) => Self::Manual(bps.clamp(MIN_MANUAL_BITRATE_BPS, MAX_MANUAL_BITRATE_BPS)),
+        }
+    }
+
+    pub fn to_option(self) -> Option<u32> {
+        match self {
+            Self::Auto => None,
+            Self::Manual(bps) => Some(bps.clamp(MIN_MANUAL_BITRATE_BPS, MAX_MANUAL_BITRATE_BPS)),
+        }
+    }
+
+    pub fn effective_bitrate_bps(self, width: u32, height: u32, fps: u8, codec: VideoCodec) -> u32 {
+        match self {
+            Self::Auto => compute_auto_bitrate_bps(width, height, fps, codec),
+            Self::Manual(bps) => bps.clamp(MIN_MANUAL_BITRATE_BPS, MAX_MANUAL_BITRATE_BPS),
+        }
+    }
+
+    pub fn short_label(self) -> String {
+        match self {
+            Self::Auto => "Auto".to_string(),
+            Self::Manual(bps) => format!("{} Mbps", (bps + 500_000) / 1_000_000),
+        }
+    }
+}
+
+pub fn compute_auto_bitrate_bps(width: u32, height: u32, fps: u8, codec: VideoCodec) -> u32 {
+    let pixels = u64::from(width.max(2)).saturating_mul(u64::from(height.max(2)));
+    let fps_clamped = f64::from(fps.clamp(15, 120));
+
+    // Anchor points (pixel_count, bps_at_30fps, bps_at_60fps) for H.264.
+    const ANCHORS: [(u64, f64, f64); 4] = [
+        (1280 * 720, 5_000_000.0, 8_000_000.0),
+        (1920 * 1080, 9_000_000.0, 14_000_000.0),
+        (2560 * 1440, 14_000_000.0, 20_000_000.0),
+        (3840 * 2160, 22_000_000.0, 30_000_000.0),
+    ];
+
+    let (bps30, bps60) = if pixels <= ANCHORS[0].0 {
+        (ANCHORS[0].1, ANCHORS[0].2)
+    } else if pixels >= ANCHORS[ANCHORS.len() - 1].0 {
+        let last = ANCHORS[ANCHORS.len() - 1];
+        (last.1, last.2)
+    } else {
+        let mut pair = (ANCHORS[0].1, ANCHORS[0].2);
+        for w in ANCHORS.windows(2) {
+            let (p0, b30_0, b60_0) = w[0];
+            let (p1, b30_1, b60_1) = w[1];
+            if pixels >= p0 && pixels <= p1 {
+                let t = (pixels - p0) as f64 / (p1 - p0) as f64;
+                pair = (b30_0 + (b30_1 - b30_0) * t, b60_0 + (b60_1 - b60_0) * t);
+                break;
+            }
+        }
+        pair
+    };
+
+    let h264_bps = if fps_clamped <= 30.0 {
+        bps30 * (fps_clamped / 30.0).max(0.75)
+    } else if fps_clamped <= 60.0 {
+        let t = (fps_clamped - 30.0) / 30.0;
+        bps30 + (bps60 - bps30) * t
+    } else {
+        bps60 * (fps_clamped / 60.0).min(1.25)
+    };
+
+    let codec_scaled = match codec {
+        VideoCodec::H264 => h264_bps,
+        VideoCodec::H265 => h264_bps * 0.80,
+    };
+
+    let rounded = ((codec_scaled / 500_000.0).round() as u32).saturating_mul(500_000);
+    match codec {
+        VideoCodec::H264 => rounded.clamp(4_000_000, 35_000_000),
+        VideoCodec::H265 => rounded.clamp(3_500_000, 30_000_000),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StreamConfig {
     pub target: CaptureTarget,
@@ -139,6 +248,20 @@ impl StreamConfig {
         let (src_w, src_h) = self.target.native_dimensions();
         self.resolution.target_dimensions(src_w, src_h)
     }
+
+    pub fn bitrate_mode(&self) -> StreamBitrateMode {
+        StreamBitrateMode::from_config_bps(self.bitrate_bps)
+    }
+
+    pub fn is_auto_bitrate(&self) -> bool {
+        self.bitrate_bps == BITRATE_AUTO
+    }
+
+    pub fn effective_bitrate_bps(&self) -> u32 {
+        let (w, h) = self.output_dimensions();
+        self.bitrate_mode()
+            .effective_bitrate_bps(w, h, self.fps.as_u8(), self.codec)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -151,6 +274,97 @@ pub struct RawRgbaFrame {
 #[inline]
 fn align_even(val: u32) -> u32 {
     (val & !1).max(2)
+}
+
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+pub(crate) fn scale_bgra_to_rgba_filtered(
+    src_bytes: &[u8],
+    src_stride: usize,
+    src_w: usize,
+    src_h: usize,
+    dst_rgba: &mut [u8],
+    dst_w: usize,
+    dst_h: usize,
+) {
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return;
+    }
+    if dst_w == src_w && dst_h == src_h {
+        let row_bytes = dst_w * 4;
+        for y in 0..dst_h {
+            let srow = &src_bytes[y * src_stride..y * src_stride + row_bytes];
+            let drow = &mut dst_rgba[y * row_bytes..(y + 1) * row_bytes];
+            for (dst, bgra) in drow
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(srow.as_chunks::<4>().0.iter())
+            {
+                dst[0] = bgra[2];
+                dst[1] = bgra[1];
+                dst[2] = bgra[0];
+                dst[3] = 255;
+            }
+        }
+        return;
+    }
+
+    // 8-bit fixed-point bilinear interpolation with center-aligned sampling.
+    let mut x_map: Vec<(usize, usize, u32)> = Vec::with_capacity(dst_w);
+    let x_scale = ((src_w as u64) << 16) / (dst_w as u64);
+    for dx in 0..dst_w {
+        let pos = ((dx as u64 * x_scale) + (x_scale >> 1)).saturating_sub(1 << 15);
+        let x0 = ((pos >> 16) as usize).min(src_w - 1);
+        let x1 = (x0 + 1).min(src_w - 1);
+        let fx = ((pos >> 8) & 0xFF) as u32;
+        x_map.push((x0 * 4, x1 * 4, fx));
+    }
+
+    let y_scale = ((src_h as u64) << 16) / (dst_h as u64);
+    for dy in 0..dst_h {
+        let pos = ((dy as u64 * y_scale) + (y_scale >> 1)).saturating_sub(1 << 15);
+        let y0 = ((pos >> 16) as usize).min(src_h - 1);
+        let y1 = (y0 + 1).min(src_h - 1);
+        let fy = ((pos >> 8) & 0xFF) as u32;
+        let inv_fy = 256 - fy;
+
+        let row0 = &src_bytes[y0 * src_stride..];
+        let row1 = &src_bytes[y1 * src_stride..];
+        let drow = &mut dst_rgba[dy * dst_w * 4..(dy + 1) * dst_w * 4];
+
+        for (dx, &(x0_off, x1_off, fx)) in x_map.iter().enumerate() {
+            let inv_fx = 256 - fx;
+            let w00 = inv_fx * inv_fy;
+            let w10 = fx * inv_fy;
+            let w01 = inv_fx * fy;
+            let w11 = fx * fy;
+
+            let b = (u32::from(row0[x0_off]) * w00
+                + u32::from(row0[x1_off]) * w10
+                + u32::from(row1[x0_off]) * w01
+                + u32::from(row1[x1_off]) * w11
+                + 32_768)
+                >> 16;
+            let g = (u32::from(row0[x0_off + 1]) * w00
+                + u32::from(row0[x1_off + 1]) * w10
+                + u32::from(row1[x0_off + 1]) * w01
+                + u32::from(row1[x1_off + 1]) * w11
+                + 32_768)
+                >> 16;
+            let r = (u32::from(row0[x0_off + 2]) * w00
+                + u32::from(row0[x1_off + 2]) * w10
+                + u32::from(row1[x0_off + 2]) * w01
+                + u32::from(row1[x1_off + 2]) * w11
+                + 32_768)
+                >> 16;
+
+            let didx = dx * 4;
+            drow[didx] = r as u8;
+            drow[didx + 1] = g as u8;
+            drow[didx + 2] = b as u8;
+            drow[didx + 3] = 255;
+        }
+    }
 }
 
 pub struct SyntheticPatternCapture {
@@ -333,13 +547,13 @@ mod macos_impl {
     const K_CG_WINDOW_LIST_OPTION_INCLUDING_WINDOW: u32 = 1 << 3;
     const K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS: u32 = 1 << 4;
     const K_CG_WINDOW_IMAGE_BOUNDS_IGNORE_FRAMING: u32 = 1 << 0;
-    const K_CG_WINDOW_IMAGE_NOMINAL_RESOLUTION: u32 = 1 << 4;
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
     const K_CF_NUMBER_SINT32_TYPE: isize = 3;
     const K_CF_NUMBER_SINT64_TYPE: isize = 4;
     const K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST: u32 = 1;
     const K_CG_IMAGE_BYTE_ORDER_32_BIG: u32 = 4 << 12;
-    const K_CG_INTERPOLATION_LOW: i32 = 1;
+    // CGInterpolationQuality: 0=Default, 1=None, 2=Low, 3=High, 4=Medium
+    const K_CG_INTERPOLATION_MEDIUM: i32 = 4;
     const K_CG_BLEND_MODE_COPY: i32 = 17;
 
     #[repr(C)]
@@ -564,7 +778,7 @@ mod macos_impl {
                         bitmap_info,
                     );
                     if !c.is_null() {
-                        CGContextSetInterpolationQuality(c, K_CG_INTERPOLATION_LOW);
+                        CGContextSetInterpolationQuality(c, K_CG_INTERPOLATION_MEDIUM);
                         CGContextSetBlendMode(c, K_CG_BLEND_MODE_COPY);
                     }
                     c
@@ -606,8 +820,7 @@ mod macos_impl {
                         CGRectNull,
                         K_CG_WINDOW_LIST_OPTION_INCLUDING_WINDOW,
                         *id as u32,
-                        K_CG_WINDOW_IMAGE_BOUNDS_IGNORE_FRAMING
-                            | K_CG_WINDOW_IMAGE_NOMINAL_RESOLUTION,
+                        K_CG_WINDOW_IMAGE_BOUNDS_IGNORE_FRAMING,
                     ),
                 };
                 if cg_image.is_null() {
@@ -735,9 +948,9 @@ mod windows_impl {
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC,
         DeleteObject, EnumDisplayMonitors, GdiFlush, GetDC, GetMonitorInfoW, ReleaseDC,
-        SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-        COLORONCOLOR, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFO, MONITORINFOEXW,
-        SRCCOPY,
+        SelectObject, SetBrushOrgEx, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER,
+        BI_RGB, DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFO,
+        MONITORINFOEXW, SRCCOPY,
     };
     use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
     use windows::Win32::System::Threading::{
@@ -830,7 +1043,8 @@ mod windows_impl {
             }
 
             let old_obj = SelectObject(mem_dc, dib);
-            let _ = SetStretchBltMode(mem_dc, COLORONCOLOR);
+            let _ = SetStretchBltMode(mem_dc, HALFTONE);
+            let _ = SetBrushOrgEx(mem_dc, 0, 0, None);
 
             Some(Self {
                 out_w,
@@ -1120,39 +1334,15 @@ mod windows_impl {
             let sw = src_w as usize;
             let sh = src_h as usize;
 
-            if dw == sw && dh == sh {
-                let row_bytes = dw * 4;
-                for y in 0..dh {
-                    let srow = &src_bytes[y * pitch..y * pitch + row_bytes];
-                    let drow = &mut self.cached_rgba[y * row_bytes..(y + 1) * row_bytes];
-                    for (dst, bgra) in drow
-                        .as_chunks_mut::<4>()
-                        .0
-                        .iter_mut()
-                        .zip(srow.as_chunks::<4>().0.iter())
-                    {
-                        dst[0] = bgra[2];
-                        dst[1] = bgra[1];
-                        dst[2] = bgra[0];
-                        dst[3] = 255;
-                    }
-                }
-            } else {
-                for dy in 0..dh {
-                    let sy = (dy * sh / dh).min(sh - 1);
-                    let srow = &src_bytes[sy * pitch..];
-                    let drow = &mut self.cached_rgba[dy * dw * 4..(dy + 1) * dw * 4];
-                    for dx in 0..dw {
-                        let sx = (dx * sw / dw).min(sw - 1);
-                        let sidx = sx * 4;
-                        let didx = dx * 4;
-                        drow[didx] = srow[sidx + 2];
-                        drow[didx + 1] = srow[sidx + 1];
-                        drow[didx + 2] = srow[sidx];
-                        drow[didx + 3] = 255;
-                    }
-                }
-            }
+            super::scale_bgra_to_rgba_filtered(
+                src_bytes,
+                pitch,
+                sw,
+                sh,
+                &mut self.cached_rgba,
+                dw,
+                dh,
+            );
 
             self.context.Unmap(&dst_res, 0);
 
@@ -1440,5 +1630,93 @@ mod tests {
         let targets = enumerate_capture_targets();
         assert!(!targets.is_empty());
         assert!(targets.iter().any(CaptureTarget::is_monitor));
+    }
+
+    #[test]
+    fn test_auto_bitrate_across_resolutions_fps_and_codecs() {
+        assert_eq!(
+            compute_auto_bitrate_bps(1280, 720, 30, VideoCodec::H264),
+            5_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(1280, 720, 60, VideoCodec::H264),
+            8_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(1920, 1080, 30, VideoCodec::H264),
+            9_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(1920, 1080, 60, VideoCodec::H264),
+            14_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(2560, 1440, 60, VideoCodec::H264),
+            20_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(3840, 2160, 30, VideoCodec::H264),
+            22_000_000
+        );
+        assert_eq!(
+            compute_auto_bitrate_bps(3840, 2160, 60, VideoCodec::H264),
+            30_000_000
+        );
+
+        let h264_4k60 = compute_auto_bitrate_bps(3840, 2160, 60, VideoCodec::H264);
+        let h265_4k60 = compute_auto_bitrate_bps(3840, 2160, 60, VideoCodec::H265);
+        assert!(h265_4k60 < h264_4k60);
+        assert_eq!(h265_4k60, 24_000_000);
+
+        let cfg_auto = StreamConfig {
+            target: CaptureTarget::Monitor {
+                id: 1,
+                name: "4K".to_string(),
+                width: 3840,
+                height: 2160,
+                is_primary: true,
+            },
+            resolution: StreamResolution::Native,
+            fps: StreamFps::Fps60,
+            bitrate_bps: BITRATE_AUTO,
+            codec: VideoCodec::H264,
+            share_audio: false,
+        };
+        assert!(cfg_auto.is_auto_bitrate());
+        assert_eq!(cfg_auto.bitrate_mode(), StreamBitrateMode::Auto);
+        assert_eq!(cfg_auto.effective_bitrate_bps(), 30_000_000);
+
+        let mut cfg_manual = cfg_auto.clone();
+        cfg_manual.bitrate_bps = 20_000_000;
+        assert!(!cfg_manual.is_auto_bitrate());
+        assert_eq!(
+            cfg_manual.bitrate_mode(),
+            StreamBitrateMode::Manual(20_000_000)
+        );
+        assert_eq!(cfg_manual.effective_bitrate_bps(), 20_000_000);
+    }
+
+    #[test]
+    fn test_filtered_bgra_downscale_blends_subpixels_without_aliasing() {
+        // 4x4 checkerboard of black (0) and white (255) BGRA downscaled to 2x2 should average to ~128.
+        let mut src = vec![0u8; 4 * 4 * 4];
+        for y in 0..4 {
+            for x in 0..4 {
+                let v = if (x + y) % 2 == 0 { 0u8 } else { 255u8 };
+                let off = (y * 4 + x) * 4;
+                src[off] = v;
+                src[off + 1] = v;
+                src[off + 2] = v;
+                src[off + 3] = 255;
+            }
+        }
+        let mut dst = vec![0u8; 2 * 2 * 4];
+        scale_bgra_to_rgba_filtered(&src, 4 * 4, 4, 4, &mut dst, 2, 2);
+        for px in dst.as_chunks::<4>().0 {
+            assert!(
+                (120..=136).contains(&px[0]) && px[0] == px[1] && px[1] == px[2] && px[3] == 255,
+                "filtered 2x downscale of checkerboard must average to mid-gray, got {px:?}"
+            );
+        }
     }
 }

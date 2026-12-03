@@ -497,10 +497,9 @@ impl RendezvousState {
             peer.lan_addrs.clone()
         };
 
-        self.short_codes.retain(|_, sc| sc.room_id != room_id);
-
         if let Some(existing) = self.short_codes.get(&code) {
-            if now.saturating_duration_since(existing.created_at) <= SHORT_CODE_TTL
+            if existing.room_id != room_id
+                && now.saturating_duration_since(existing.created_at) <= SHORT_CODE_TTL
                 && self.rooms.contains_key(&existing.room_id)
             {
                 return vec![(
@@ -512,7 +511,11 @@ impl RendezvousState {
             }
         }
 
-        if !self.short_codes.contains_key(&code) && self.short_codes.len() >= MAX_SHORT_CODES {
+        let room_already_has_code = self.short_codes.iter().any(|sc| sc.room_id == room_id);
+        if !self.short_codes.contains_key(&code)
+            && !room_already_has_code
+            && self.short_codes.len() >= MAX_SHORT_CODES
+        {
             return vec![(
                 src_addr,
                 SignalingPacket::S2cError {
@@ -520,6 +523,8 @@ impl RendezvousState {
                 },
             )];
         }
+
+        self.short_codes.retain(|_, sc| sc.room_id != room_id);
 
         self.short_codes.insert(
             code,

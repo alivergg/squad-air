@@ -56,6 +56,7 @@ pub struct ActionMenuItem<Message> {
     pub label: String,
     pub icon: IconKind,
     pub message: Message,
+    pub focus_child: bool,
 }
 
 pub fn context_text_input<'a, Message: Clone + 'a>(
@@ -82,7 +83,10 @@ pub fn context_action_menu<'a, Message: Clone + 'a>(
             label: item.label,
             icon: item.icon,
             enabled: true,
-            action: MenuAction::Message(item.message),
+            action: MenuAction::Message {
+                message: item.message,
+                focus_child: item.focus_child,
+            },
         })
         .collect();
 
@@ -104,7 +108,7 @@ enum TextInputCommand {
 #[derive(Debug, Clone)]
 enum MenuAction<Message> {
     TextInput(TextInputCommand),
-    Message(Message),
+    Message { message: Message, focus_child: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -208,6 +212,20 @@ fn hovered_item_index<Message>(
         Some(idx)
     } else {
         None
+    }
+}
+
+fn clone_layout_node(layout: Layout<'_>, parent_pos: Point) -> layout::Node {
+    let bounds = layout.bounds();
+    let rel_pos = Point::new(bounds.x - parent_pos.x, bounds.y - parent_pos.y);
+    let children: Vec<layout::Node> = layout
+        .children()
+        .map(|child| clone_layout_node(child, bounds.position()))
+        .collect();
+    if children.is_empty() {
+        layout::Node::new(bounds.size()).move_to(rel_pos)
+    } else {
+        layout::Node::with_children(bounds.size(), children).move_to(rel_pos)
     }
 }
 
@@ -386,12 +404,13 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
         let state = tree.state.downcast_mut::<MenuState>();
         let child_tree = &mut tree.children[0];
         let position = state.position + translation;
+        let child_node = clone_layout_node(layout, Point::ORIGIN);
 
         Some(overlay::Element::new(Box::new(ContextMenuOverlay {
             state,
             child: &mut self.content,
             child_tree,
-            child_bounds: layout.bounds(),
+            child_node,
             position,
             items: &self.items,
         })))
@@ -402,7 +421,7 @@ struct ContextMenuOverlay<'a, 'b, Message> {
     state: &'b mut MenuState,
     child: &'b mut Element<'a, Message>,
     child_tree: &'b mut Tree,
-    child_bounds: Rectangle,
+    child_node: layout::Node,
     position: Point,
     items: &'b [MenuItem<Message>],
 }
@@ -415,9 +434,8 @@ impl<'a, 'b, Message: Clone + 'a> ContextMenuOverlay<'a, 'b, Message> {
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        let child_node =
-            layout::Node::new(self.child_bounds.size()).move_to(self.child_bounds.position());
-        let child_layout = Layout::new(&child_node);
+        let child_layout = Layout::new(&self.child_node);
+        let child_bounds = self.child_node.bounds();
 
         match cmd {
             TextInputCommand::SelectAll => {
@@ -425,6 +443,7 @@ impl<'a, 'b, Message: Clone + 'a> ContextMenuOverlay<'a, 'b, Message> {
                 self.child
                     .as_widget()
                     .operate(self.child_tree, child_layout, renderer, &mut op);
+                shell.request_redraw(window::RedrawRequest::NextFrame);
             }
             TextInputCommand::Cut | TextInputCommand::Copy | TextInputCommand::Paste => {
                 let mut ensure_focus = EnsureFocusOp;
@@ -473,9 +492,10 @@ impl<'a, 'b, Message: Clone + 'a> ContextMenuOverlay<'a, 'b, Message> {
                         renderer,
                         clipboard,
                         shell,
-                        &self.child_bounds,
+                        &child_bounds,
                     );
                 }
+                shell.request_redraw(window::RedrawRequest::NextFrame);
             }
         }
     }
@@ -625,8 +645,24 @@ impl<'a, 'b, Message: Clone + 'a> Overlay<Message, Theme, iced::Renderer>
                             let cmd = *cmd;
                             self.execute_text_input_command(cmd, renderer, clipboard, shell);
                         }
-                        MenuAction::Message(msg) => {
-                            shell.publish(msg.clone());
+                        MenuAction::Message {
+                            message,
+                            focus_child,
+                        } => {
+                            let msg = message.clone();
+                            let should_focus = *focus_child;
+                            if should_focus {
+                                let child_layout = Layout::new(&self.child_node);
+                                let mut ensure_focus = EnsureFocusOp;
+                                self.child.as_widget().operate(
+                                    self.child_tree,
+                                    child_layout,
+                                    renderer,
+                                    &mut ensure_focus,
+                                );
+                                shell.request_redraw(window::RedrawRequest::NextFrame);
+                            }
+                            shell.publish(msg);
                         }
                     }
                     self.state.is_open = false;
@@ -777,7 +813,7 @@ mod tests {
             .iter()
             .map(|item| match item.action {
                 MenuAction::TextInput(cmd) => (cmd, item.enabled),
-                MenuAction::Message(()) => unreachable!(),
+                MenuAction::Message { .. } => unreachable!(),
             })
             .collect()
     }
@@ -856,5 +892,21 @@ mod tests {
         let tiny_viewport = Size::new(100.0, 80.0);
         let clamped_tiny = clamp_menu_position(Point::new(50.0, 50.0), menu_size, tiny_viewport);
         assert_eq!(clamped_tiny, Point::new(0.0, 0.0));
+    }
+
+    #[test]
+    fn clone_layout_node_preserves_children_and_absolute_bounds() {
+        let leaf = layout::Node::new(Size::new(260.0, 18.0)).move_to(Point::new(10.0, 9.0));
+        let root = layout::Node::with_children(Size::new(280.0, 36.0), vec![leaf])
+            .move_to(Point::new(40.0, 50.0));
+        let orig_layout = Layout::with_offset(Vector::new(100.0, 200.0), &root);
+
+        let cloned_node = clone_layout_node(orig_layout, Point::ORIGIN);
+        let cloned_layout = Layout::new(&cloned_node);
+
+        assert_eq!(cloned_layout.bounds(), orig_layout.bounds());
+        let orig_child = orig_layout.children().next().expect("orig child");
+        let cloned_child = cloned_layout.children().next().expect("cloned child");
+        assert_eq!(cloned_child.bounds(), orig_child.bounds());
     }
 }

@@ -282,3 +282,8 @@ err-short-code-len = 6자리 코드를 입력하세요 (예: 482-910)
 err-short-code-invalid = 올바른 6자리 음성 코드를 입력하세요
 status-calling-friend = 친구에게 전화 거는 중...
 fallback-friend-name = 친구
+
+share-bitrate-auto = 자동
+share-bitrate-auto-hint = 자동 ({ $mbps } Mbps)
+stream-relay-badge = 메시 릴레이
+stream-viewers-mesh = { $total }명 시청 중 (직접 { $direct }, 메시 { $relayed })

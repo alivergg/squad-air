@@ -104,4 +104,190 @@ class AppUpdaterTest {
             temp.delete()
         }
     }
+
+    @Test
+    fun computeBytesSha256_returnsLowercaseHexDigest() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            AppUpdater.computeBytesSha256(ByteArray(0)),
+        )
+    }
+
+    @Test
+    fun areSigningCertificatesCompatible_handlesExactMatchRotationMismatchMultiSignerAndEmpty() {
+        val certOld = "6671ca42d656e2520494d2ccb2d74c74d12c4120990a292188011529cdff3a90"
+        val certNew = "8b144fa7a8ca2a88f4d9de6a83df1766bd8bc5ba9762657a15eebcfcafbac00f"
+        val certThird = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+        assertTrue(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certNew),
+                incomingHistoryDigests = setOf(certNew),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertTrue(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certNew.uppercase()),
+                incomingHistoryDigests = emptySet(),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertTrue(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certOld),
+                incomingHistoryDigests = setOf(certOld, certNew),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertFalse(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certOld),
+                incomingHistoryDigests = setOf(certNew),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertTrue(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certOld, certNew),
+                incomingHistoryDigests = emptySet(),
+                incomingCurrentDigests = setOf(certNew, certOld),
+                installedHasMultipleSigners = true,
+                incomingHasMultipleSigners = true,
+            ),
+        )
+
+        assertFalse(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certOld, certNew),
+                incomingHistoryDigests = emptySet(),
+                incomingCurrentDigests = setOf(certOld, certThird),
+                installedHasMultipleSigners = true,
+                incomingHasMultipleSigners = true,
+            ),
+        )
+
+        assertFalse(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certOld, certNew),
+                incomingHistoryDigests = setOf(certOld, certNew),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = true,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertFalse(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = emptySet(),
+                incomingHistoryDigests = setOf(certNew),
+                incomingCurrentDigests = setOf(certNew),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertFalse(
+            AppUpdater.areSigningCertificatesCompatible(
+                installedDigests = setOf(certNew),
+                incomingHistoryDigests = setOf(certNew),
+                incomingCurrentDigests = emptySet(),
+                installedHasMultipleSigners = false,
+                incomingHasMultipleSigners = false,
+            ),
+        )
+    }
+
+    @Test
+    fun evaluateApkCompatibility_validatesPackageVersionAndSignature() {
+        val certV19 = "6671ca42d656e2520494d2ccb2d74c74d12c4120990a292188011529cdff3a90"
+        val certV110 = "8b144fa7a8ca2a88f4d9de6a83df1766bd8bc5ba9762657a15eebcfcafbac00f"
+
+        assertEquals(
+            ApkCompatibilityResult.Compatible,
+            AppUpdater.evaluateApkCompatibility(
+                expectedPackageName = "app.squadair.mobile",
+                installedVersionCode = 1_010_000L,
+                installedDigests = setOf(certV110),
+                installedHasMultipleSigners = false,
+                incomingPackageName = "app.squadair.mobile",
+                incomingVersionCode = 1_011_000L,
+                incomingCurrentDigests = setOf(certV110),
+                incomingHistoryDigests = setOf(certV110),
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertEquals(
+            ApkCompatibilityResult.Compatible,
+            AppUpdater.evaluateApkCompatibility(
+                expectedPackageName = "app.squadair.mobile",
+                installedVersionCode = 1_010_000L,
+                installedDigests = setOf(certV110),
+                installedHasMultipleSigners = false,
+                incomingPackageName = "app.squadair.mobile",
+                incomingVersionCode = 1_010_000L,
+                incomingCurrentDigests = setOf(certV110),
+                incomingHistoryDigests = setOf(certV110),
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertEquals(
+            ApkCompatibilityResult.SignatureMismatch,
+            AppUpdater.evaluateApkCompatibility(
+                expectedPackageName = "app.squadair.mobile",
+                installedVersionCode = 10_900L,
+                installedDigests = setOf(certV19),
+                installedHasMultipleSigners = false,
+                incomingPackageName = "app.squadair.mobile",
+                incomingVersionCode = 1_010_000L,
+                incomingCurrentDigests = setOf(certV110),
+                incomingHistoryDigests = setOf(certV110),
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertEquals(
+            ApkCompatibilityResult.PackageNameMismatch("app.squadair.mobile", "app.other.pkg"),
+            AppUpdater.evaluateApkCompatibility(
+                expectedPackageName = "app.squadair.mobile",
+                installedVersionCode = 1_010_000L,
+                installedDigests = setOf(certV110),
+                installedHasMultipleSigners = false,
+                incomingPackageName = "app.other.pkg",
+                incomingVersionCode = 1_011_000L,
+                incomingCurrentDigests = setOf(certV110),
+                incomingHistoryDigests = setOf(certV110),
+                incomingHasMultipleSigners = false,
+            ),
+        )
+
+        assertEquals(
+            ApkCompatibilityResult.VersionDowngrade(1_011_000L, 1_010_000L),
+            AppUpdater.evaluateApkCompatibility(
+                expectedPackageName = "app.squadair.mobile",
+                installedVersionCode = 1_011_000L,
+                installedDigests = setOf(certV110),
+                installedHasMultipleSigners = false,
+                incomingPackageName = "app.squadair.mobile",
+                incomingVersionCode = 1_010_000L,
+                incomingCurrentDigests = setOf(certV110),
+                incomingHistoryDigests = setOf(certV110),
+                incomingHasMultipleSigners = false,
+            ),
+        )
+    }
 }

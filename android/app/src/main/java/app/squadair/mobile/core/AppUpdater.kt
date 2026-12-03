@@ -1,10 +1,17 @@
 package app.squadair.mobile.core
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import app.squadair.mobile.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +81,20 @@ sealed interface UpdateState {
     data class Downloading(val release: ReleaseUpdateInfo, val progress: Float?) : UpdateState
     data class ReadyToInstall(val release: ReleaseUpdateInfo, val apkFile: File) : UpdateState
     data class NeedsInstallPermission(val release: ReleaseUpdateInfo, val apkFile: File) : UpdateState
+    data class SignatureMismatch(
+        val release: ReleaseUpdateInfo,
+        val apkFile: File,
+        val exportedDownloadsFileName: String? = null,
+    ) : UpdateState
     data class Error(val message: String, val release: ReleaseUpdateInfo? = null) : UpdateState
+}
+
+sealed interface ApkCompatibilityResult {
+    data object Compatible : ApkCompatibilityResult
+    data object SignatureMismatch : ApkCompatibilityResult
+    data class PackageNameMismatch(val expected: String, val actual: String?) : ApkCompatibilityResult
+    data class VersionDowngrade(val installedVersionCode: Long, val incomingVersionCode: Long) : ApkCompatibilityResult
+    data class UnreadableArchive(val reason: String) : ApkCompatibilityResult
 }
 
 object AppUpdater {
@@ -188,6 +208,11 @@ object AppUpdater {
         return null
     }
 
+    fun computeBytesSha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun computeFileSha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(16_384)
@@ -199,6 +224,135 @@ object AppUpdater {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun areSigningCertificatesCompatible(
+        installedDigests: Set<String>,
+        incomingHistoryDigests: Set<String>,
+        incomingCurrentDigests: Set<String>,
+        installedHasMultipleSigners: Boolean,
+        incomingHasMultipleSigners: Boolean,
+    ): Boolean {
+        val installed = installedDigests.map { it.lowercase() }.toSet()
+        val incomingCurrent = incomingCurrentDigests.map { it.lowercase() }.toSet()
+        val incomingHistory = incomingHistoryDigests.map { it.lowercase() }.toSet()
+        if (installed.isEmpty() || incomingCurrent.isEmpty()) {
+            return false
+        }
+        if (installedHasMultipleSigners || incomingHasMultipleSigners) {
+            return installedHasMultipleSigners &&
+                incomingHasMultipleSigners &&
+                installed == incomingCurrent
+        }
+        val installedSigner = installed.singleOrNull() ?: return false
+        if (incomingCurrent.size != 1) return false
+        return installedSigner in incomingCurrent || installedSigner in incomingHistory
+    }
+
+    fun evaluateApkCompatibility(
+        expectedPackageName: String,
+        installedVersionCode: Long,
+        installedDigests: Set<String>,
+        installedHasMultipleSigners: Boolean,
+        incomingPackageName: String?,
+        incomingVersionCode: Long,
+        incomingCurrentDigests: Set<String>,
+        incomingHistoryDigests: Set<String>,
+        incomingHasMultipleSigners: Boolean,
+    ): ApkCompatibilityResult {
+        if (incomingPackageName != expectedPackageName) {
+            return ApkCompatibilityResult.PackageNameMismatch(
+                expected = expectedPackageName,
+                actual = incomingPackageName,
+            )
+        }
+        if (incomingVersionCode < installedVersionCode) {
+            return ApkCompatibilityResult.VersionDowngrade(
+                installedVersionCode = installedVersionCode,
+                incomingVersionCode = incomingVersionCode,
+            )
+        }
+        if (!areSigningCertificatesCompatible(
+                installedDigests = installedDigests,
+                incomingHistoryDigests = incomingHistoryDigests,
+                incomingCurrentDigests = incomingCurrentDigests,
+                installedHasMultipleSigners = installedHasMultipleSigners,
+                incomingHasMultipleSigners = incomingHasMultipleSigners,
+            )
+        ) {
+            return ApkCompatibilityResult.SignatureMismatch
+        }
+        return ApkCompatibilityResult.Compatible
+    }
+
+    fun verifyApkCompatibility(context: Context, apkFile: File): ApkCompatibilityResult {
+        if (!apkFile.isFile) {
+            return ApkCompatibilityResult.UnreadableArchive("Downloaded APK file is missing")
+        }
+        val installedInfo = readInstalledPackageInfo(context)
+            ?: return ApkCompatibilityResult.UnreadableArchive("Unable to read installed package info")
+        val archiveInfo = readArchivePackageInfo(context, apkFile)
+            ?: return ApkCompatibilityResult.UnreadableArchive("Unable to parse downloaded APK metadata")
+
+        val installedSigners = extractSigners(installedInfo)
+        if (installedSigners.currentDigests.isEmpty()) {
+            return ApkCompatibilityResult.UnreadableArchive("Unable to read installed app signing certificates")
+        }
+        val incomingSigners = extractSigners(archiveInfo)
+        if (incomingSigners.currentDigests.isEmpty()) {
+            return ApkCompatibilityResult.UnreadableArchive("Downloaded APK has no readable signing certificates")
+        }
+
+        return evaluateApkCompatibility(
+            expectedPackageName = context.packageName,
+            installedVersionCode = PackageInfoCompat.getLongVersionCode(installedInfo),
+            installedDigests = installedSigners.currentDigests,
+            installedHasMultipleSigners = installedSigners.hasMultipleSigners,
+            incomingPackageName = archiveInfo.packageName,
+            incomingVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo),
+            incomingCurrentDigests = incomingSigners.currentDigests,
+            incomingHistoryDigests = incomingSigners.historyDigests,
+            incomingHasMultipleSigners = incomingSigners.hasMultipleSigners,
+        )
+    }
+
+    fun saveApkToPublicDownloads(
+        context: Context,
+        apkFile: File,
+        release: ReleaseUpdateInfo,
+    ): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !apkFile.isFile) return null
+        val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val displayName = "SquadAir-$safeTag-arm64.apk"
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = try {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return try {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(apkFile).use { input ->
+                    input.copyTo(out, bufferSize = 16_384)
+                }
+            } ?: throw IOException("Unable to open Downloads output stream")
+            val readyValues = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(uri, readyValues, null, null)
+            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else displayName
+            } ?: displayName
+        } catch (_: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
     }
 
     suspend fun checkLatestRelease(
@@ -355,6 +509,131 @@ object AppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+
+    fun createUninstallIntent(context: Context): Intent {
+        return Intent(
+            Intent.ACTION_DELETE,
+            Uri.parse("package:${context.packageName}"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun launchUninstall(context: Context): Boolean {
+        return runCatching {
+            context.startActivity(createUninstallIntent(context))
+        }.isSuccess
+    }
+
+    fun createOpenReleasePageIntent(release: ReleaseUpdateInfo): Intent? {
+        if (!release.htmlUrl.startsWith(ALLOWED_RELEASE_URL_PREFIX)) {
+            return null
+        }
+        return Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun openReleasePage(context: Context, release: ReleaseUpdateInfo): Boolean {
+        val intent = createOpenReleasePageIntent(release) ?: return false
+        return runCatching {
+            context.startActivity(intent)
+        }.isSuccess
+    }
+
+    private data class ExtractedSigners(
+        val currentDigests: Set<String>,
+        val historyDigests: Set<String>,
+        val hasMultipleSigners: Boolean,
+    )
+
+    private fun readInstalledPackageInfo(context: Context): PackageInfo? {
+        val pm = context.packageManager
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                    pm.getPackageInfo(
+                        context.packageName,
+                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                    )
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+                else -> {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readArchivePackageInfo(context: Context, apkFile: File): PackageInfo? {
+        val pm = context.packageManager
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                    pm.getPackageArchiveInfo(
+                        apkFile.absolutePath,
+                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                    )
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                }
+                else -> {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun extractSigners(packageInfo: PackageInfo): ExtractedSigners {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = packageInfo.signingInfo
+                ?: return ExtractedSigners(emptySet(), emptySet(), false)
+            val hasMultiple = signingInfo.hasMultipleSigners()
+            val currentRaw = signingInfo.apkContentsSigners
+                ?.map { computeBytesSha256(it.toByteArray()) }
+                ?.toSet()
+                .orEmpty()
+            val historyList = if (hasMultiple) {
+                emptyList()
+            } else {
+                signingInfo.signingCertificateHistory
+                    ?.map { computeBytesSha256(it.toByteArray()) }
+                    .orEmpty()
+            }
+            val current = if (currentRaw.isEmpty() && !hasMultiple && historyList.isNotEmpty()) {
+                setOf(historyList.last())
+            } else {
+                currentRaw
+            }
+            ExtractedSigners(
+                currentDigests = current,
+                historyDigests = historyList.toSet(),
+                hasMultipleSigners = hasMultiple,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val legacyDigests = packageInfo.signatures
+                ?.map { computeBytesSha256(it.toByteArray()) }
+                ?.toSet()
+                .orEmpty()
+            ExtractedSigners(
+                currentDigests = legacyDigests,
+                historyDigests = legacyDigests,
+                hasMultipleSigners = legacyDigests.size > 1,
+            )
+        }
     }
 
     private fun fetchHttpsText(

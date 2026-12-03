@@ -568,6 +568,9 @@ fun SettingsSheet(
                                 Text(stringResource(R.string.settings_allow_install))
                             }
                         }
+                        is UpdateState.SignatureMismatch -> {
+                            UpdateSignatureMismatchSection(state = upd)
+                        }
                         is UpdateState.Error -> {
                             Text(
                                 text = upd.message,

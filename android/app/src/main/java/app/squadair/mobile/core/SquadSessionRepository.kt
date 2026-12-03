@@ -576,7 +576,8 @@ class SquadSessionRepository private constructor(private val appContext: Context
         val current = _uiState.value.updateState
         if (current is UpdateState.Downloading ||
             current is UpdateState.ReadyToInstall ||
-            current is UpdateState.NeedsInstallPermission
+            current is UpdateState.NeedsInstallPermission ||
+            (silent && current is UpdateState.SignatureMismatch)
         ) {
             return
         }
@@ -632,25 +633,70 @@ class SquadSessionRepository private constructor(private val appContext: Context
                 }
             }
             result.onSuccess { apkFile ->
-                if (AppUpdater.canInstallPackages(appContext)) {
-                    _uiState.update {
-                        it.copy(updateState = UpdateState.ReadyToInstall(release, apkFile))
+                when (val compat = AppUpdater.verifyApkCompatibility(appContext, apkFile)) {
+                    ApkCompatibilityResult.Compatible -> {
+                        if (AppUpdater.canInstallPackages(appContext)) {
+                            _uiState.update {
+                                it.copy(updateState = UpdateState.ReadyToInstall(release, apkFile))
+                            }
+                            try {
+                                AppUpdater.launchApkInstaller(appContext, apkFile)
+                            } catch (err: Throwable) {
+                                _uiState.update {
+                                    it.copy(
+                                        updateState = UpdateState.Error(
+                                            err.message ?: "Unable to launch installer",
+                                            release,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(updateState = UpdateState.NeedsInstallPermission(release, apkFile))
+                            }
+                        }
                     }
-                    try {
-                        AppUpdater.launchApkInstaller(appContext, apkFile)
-                    } catch (err: Throwable) {
+                    ApkCompatibilityResult.SignatureMismatch -> {
+                        val exportedFileName = AppUpdater.saveApkToPublicDownloads(appContext, apkFile, release)
+                        _uiState.update {
+                            it.copy(
+                                updateState = UpdateState.SignatureMismatch(
+                                    release = release,
+                                    apkFile = apkFile,
+                                    exportedDownloadsFileName = exportedFileName,
+                                ),
+                                updateBannerDismissed = false,
+                            )
+                        }
+                    }
+                    is ApkCompatibilityResult.PackageNameMismatch -> {
+                        apkFile.delete()
                         _uiState.update {
                             it.copy(
                                 updateState = UpdateState.Error(
-                                    err.message ?: "Unable to launch installer",
+                                    "Downloaded APK package mismatch (${compat.actual ?: "unknown"})",
                                     release,
                                 ),
                             )
                         }
                     }
-                } else {
-                    _uiState.update {
-                        it.copy(updateState = UpdateState.NeedsInstallPermission(release, apkFile))
+                    is ApkCompatibilityResult.VersionDowngrade -> {
+                        apkFile.delete()
+                        _uiState.update {
+                            it.copy(
+                                updateState = UpdateState.Error(
+                                    "Downloaded APK version (${compat.incomingVersionCode}) is older than installed (${compat.installedVersionCode})",
+                                    release,
+                                ),
+                            )
+                        }
+                    }
+                    is ApkCompatibilityResult.UnreadableArchive -> {
+                        apkFile.delete()
+                        _uiState.update {
+                            it.copy(updateState = UpdateState.Error(compat.reason, release))
+                        }
                     }
                 }
             }.onFailure { err ->

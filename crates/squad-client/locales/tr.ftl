@@ -283,3 +283,8 @@ err-short-code-len = 6 haneli bir kod girin (örn. 482-910)
 err-short-code-invalid = Geçerli bir 6 haneli ses kodu girin
 status-calling-friend = Arkadaş aranıyor...
 fallback-friend-name = Arkadaş
+
+share-bitrate-auto = Otomatik
+share-bitrate-auto-hint = Otomatik ({ $mbps } Mbps)
+stream-relay-badge = Mesh Aktarımı
+stream-viewers-mesh = { $total } izliyor ({ $direct } doğrudan, { $relayed } mesh)

@@ -56,10 +56,16 @@ impl InviteLink {
                 "invite URI exceeds maximum length".into(),
             ));
         }
-        let body = if let Some(rest) = trimmed.strip_prefix(INVITE_SCHEME) {
-            rest
-        } else if let Some(rest) = trimmed.strip_prefix(LEGACY_SCHEME) {
-            rest
+        let body = if trimmed
+            .get(..INVITE_SCHEME.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(INVITE_SCHEME))
+        {
+            &trimmed[INVITE_SCHEME.len()..]
+        } else if trimmed
+            .get(..LEGACY_SCHEME.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(LEGACY_SCHEME))
+        {
+            &trimmed[LEGACY_SCHEME.len()..]
         } else {
             return Err(ProtoError::InvalidInvite(
                 "missing squad:// or voice:// scheme".into(),

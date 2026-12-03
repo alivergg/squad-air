@@ -152,6 +152,13 @@
     <string name="update_banner_download">Baixar</string>
     <string name="update_banner_ready">%1$s pronto para instalar</string>
     <string name="update_banner_failed">Falha na atualização %1$s: %2$s</string>
+    <string name="update_sig_mismatch_title">Reinstalação única necessária (%1$s)</string>
+    <string name="update_sig_mismatch_body">Esta versão usa uma nova chave de assinatura permanente, então o Android exige desinstalar a versão antiga uma vez antes de instalar a atualização. Depois disso, todas as atualizações futuras serão instaladas diretamente.</string>
+    <string name="update_sig_mismatch_data_warning">Desinstalar o app apaga os dados locais (perfil, amigos, canais salvos e configurações), pois o backup está desativado.</string>
+    <string name="update_sig_mismatch_saved_downloads">O APK verificado foi salvo em Downloads (%1$s). Desinstale a versão atual e instale o arquivo em Downloads ou pela página de lançamentos no GitHub.</string>
+    <string name="update_sig_mismatch_release_hint">Abra a página de lançamentos no GitHub para baixar e instalar o APK após desinstalar a versão atual.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Desinstalar versão atual</string>
+    <string name="update_sig_mismatch_open_release_btn">Abrir página do lançamento</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Segundo Plano e Estabilidade de Chamadas</string>

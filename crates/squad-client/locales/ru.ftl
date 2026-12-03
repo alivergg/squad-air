@@ -285,3 +285,8 @@ err-short-code-len = Введите 6-значный код (напр. 482-910)
 err-short-code-invalid = Введите корректный 6-значный голосовой код
 status-calling-friend = Вызов друга...
 fallback-friend-name = Друг
+
+share-bitrate-auto = Авто
+share-bitrate-auto-hint = Авто ({ $mbps } Мбит/с)
+stream-relay-badge = Mesh-ретрансляция
+stream-viewers-mesh = Смотрят: { $total } ({ $direct } напрямую, { $relayed } через mesh)

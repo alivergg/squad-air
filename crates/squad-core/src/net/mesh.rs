@@ -9,6 +9,10 @@ use crate::net::lan::{
     start_embedded_rendezvous, DiscoveredLanRoom, EmbeddedRendezvousHandle,
 };
 use crate::net::nat::discover_lan_ipv4_addrs;
+use crate::net::stream_tree::{
+    compute_stream_relay_tree, AutoBitrateController, StreamRelayTelemetry, StreamRelayTree,
+    StreamSubscriberNode,
+};
 use crate::net::transfer::{
     app_data_root_dir, BlobTransferState, ChatItemUi, SwarmChatManager, TransferCtx, TransferEvent,
 };
@@ -24,7 +28,8 @@ use squad_proto::{
     SignalingPacket, Spake2Packet, LAN_AUTH_STATUS_NOT_FOUND, LAN_AUTH_STATUS_OK,
     LAN_AUTH_STATUS_RATE_LIMITED, LAN_DISCOVERY_PORT, MAX_FRIENDS_STATUS_PER_PACKET,
     MAX_LAN_PASSWORD_LEN, MAX_QUERY_FRIENDS_PER_PACKET, MAX_RELAY_UDP_PAYLOAD, MAX_ROOM_PEERS,
-    MAX_UDP_PAYLOAD, RELAY_HEADER_LEN,
+    MAX_UDP_PAYLOAD, RELAY_HEADER_LEN, STREAM_RELAY_FLAG_CAN_RELAY,
+    STREAM_RELAY_FLAG_PREFER_DIRECT, STREAM_RELAY_FLAG_SUPPORTED,
 };
 use squad_video::{
     detect_hardware_encoder_backend, fragment_frame, is_hevc_hardware_supported, DecoderError,
@@ -35,7 +40,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, Notify};
@@ -99,8 +104,88 @@ pub struct RemoteStreamInfo {
 }
 
 static NEXT_VIDEO_FRAME_SEQ: AtomicU64 = AtomicU64::new(1);
-const VIDEO_TX_BURST_PACKETS: usize = 16;
-const MAX_UDP_RX_BATCH: usize = 32;
+static STREAM_TELEMETRY: OnceLock<Mutex<StreamRelayTelemetry>> = OnceLock::new();
+const VIDEO_TX_BURST_PACKETS: usize = 24;
+const VIDEO_TX_HIGH_QUEUE_BURST_PACKETS: usize = 36;
+const MAX_UDP_RX_BATCH: usize = 64;
+const STREAM_RELAY_SILENT_TIMEOUT: Duration = Duration::from_millis(1500);
+const STREAM_PREFER_DIRECT_TTL: Duration = Duration::from_secs(15);
+
+pub fn current_stream_telemetry() -> StreamRelayTelemetry {
+    *STREAM_TELEMETRY
+        .get_or_init(|| Mutex::new(StreamRelayTelemetry::default()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+#[inline]
+fn local_can_be_stream_relay() -> bool {
+    !cfg!(any(
+        target_os = "android",
+        target_os = "ios",
+        feature = "android-ffi"
+    ))
+}
+
+fn publish_stream_telemetry(sess: Option<&ActiveSession>) {
+    let snap = match sess {
+        Some(s) => {
+            let is_sharing = s.local_stream_config.is_some();
+            let (effective_bitrate_bps, is_auto_bitrate) = match &s.local_stream_config {
+                Some(cfg) => {
+                    let bps = s
+                        .auto_bitrate
+                        .as_ref()
+                        .map(AutoBitrateController::current_bps)
+                        .unwrap_or_else(|| cfg.effective_bitrate_bps());
+                    (bps, cfg.is_auto_bitrate())
+                }
+                None => (0, false),
+            };
+            let (direct_viewers, relayed_viewers) = if is_sharing {
+                if s.stream_relay_tree.origin_peer_id == s.local_peer_id
+                    && s.stream_relay_tree.parent_of.len() == s.stream_subscribers.len()
+                {
+                    (
+                        s.stream_relay_tree.direct_viewers,
+                        s.stream_relay_tree.relayed_viewers,
+                    )
+                } else {
+                    (s.stream_subscribers.len(), 0)
+                }
+            } else {
+                (0, 0)
+            };
+            let (is_relaying_for_peer, relay_forward_children, watched_relay_parent) =
+                match &s.watched_relay_role {
+                    Some(role) if s.watched_peer_id == Some(role.origin_peer_id) => {
+                        let parent = if role.parent_peer_id != role.origin_peer_id {
+                            Some(role.parent_peer_id)
+                        } else {
+                            None
+                        };
+                        (!role.children.is_empty(), role.children.len(), parent)
+                    }
+                    _ => (false, 0, None),
+                };
+            StreamRelayTelemetry {
+                is_sharing,
+                direct_viewers,
+                relayed_viewers,
+                effective_bitrate_bps,
+                is_auto_bitrate,
+                is_relaying_for_peer,
+                relay_forward_children,
+                watched_relay_parent,
+            }
+        }
+        None => StreamRelayTelemetry::default(),
+    };
+    *STREAM_TELEMETRY
+        .get_or_init(|| Mutex::new(StreamRelayTelemetry::default()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = snap;
+}
 
 #[derive(Debug, Clone)]
 pub struct DecodedVideoFrame {
@@ -295,7 +380,24 @@ struct CaptureWorkerHandle {
     force_idr: Arc<AtomicBool>,
     preview_active: Arc<AtomicBool>,
     subs_active: Arc<AtomicBool>,
+    target_bitrate_bps: Arc<AtomicU32>,
+    tx_drop_count: Arc<AtomicU64>,
     encode_wake: Arc<VideoEncodeWake>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct StreamSubscriberCaps {
+    supports_relay: bool,
+    can_be_relay: bool,
+    prefer_direct_until: Option<Instant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ActiveStreamRelayRole {
+    origin_peer_id: PeerId,
+    generation: u32,
+    parent_peer_id: PeerId,
+    children: Vec<PeerId>,
 }
 
 #[derive(Default)]
@@ -375,14 +477,24 @@ struct ActiveSession {
     peers: HashMap<PeerId, RemotePeerState>,
     control_seq: u64,
     video_seq: u64,
+    stream_audio_relay_seq: u64,
     video_tx_queue: VideoTxQueue,
     transfer: SwarmChatManager,
     local_encoder_backend: String,
     local_stream_config: Option<StreamConfig>,
     local_preview_enabled: bool,
     stream_subscribers: HashSet<PeerId>,
+    stream_subscriber_caps: HashMap<PeerId, StreamSubscriberCaps>,
+    stream_relay_tree: StreamRelayTree,
+    stream_relay_generation: u32,
+    auto_bitrate: Option<AutoBitrateController>,
+    last_tx_drop_seen: u64,
+    local_can_be_stream_relay: bool,
     next_video_frame_id: Arc<AtomicU32>,
     watched_peer_id: Option<PeerId>,
+    watched_relay_role: Option<ActiveStreamRelayRole>,
+    last_watched_video_rx: Instant,
+    last_direct_fallback_sent: Instant,
     watching_awaiting_idr: bool,
     sent_decoder_error_to: Option<PeerId>,
     video_reassembler: FrameReassembler,
@@ -404,10 +516,16 @@ struct ActiveSession {
     last_advertised_direct_peers: Vec<PeerId>,
     active_short_code: Option<(u32, Instant)>,
     last_spake2_reply_times: Vec<Instant>,
+    short_code_fail_buckets: HashMap<std::net::IpAddr, ShortCodeHostFailBucket>,
     local_udp_port: u16,
     lan_room_password: Option<String>,
     lan_auth_buckets: HashMap<std::net::IpAddr, LanAuthRateBucket>,
     lan_auth_global_times: Vec<Instant>,
+}
+
+struct ShortCodeHostFailBucket {
+    failures: Vec<Instant>,
+    blocked_until: Option<Instant>,
 }
 
 struct LanAuthRateBucket {
@@ -589,8 +707,8 @@ pub fn spawn_mesh_worker(
             }
         };
         let sock_ref = socket2::SockRef::from(&socket);
-        let _ = sock_ref.set_recv_buffer_size(2 * 1024 * 1024);
-        let _ = sock_ref.set_send_buffer_size(2 * 1024 * 1024);
+        let _ = sock_ref.set_recv_buffer_size(4 * 1024 * 1024);
+        let _ = sock_ref.set_send_buffer_size(4 * 1024 * 1024);
         let bound_port = socket.local_addr().map(|a| a.port()).unwrap_or(0);
 
         let mut session: Option<ActiveSession> = None;
@@ -993,11 +1111,28 @@ pub fn spawn_mesh_worker(
                             if let Some(sess) = session.as_mut() {
                                 stop_capture_worker(&mut capture_worker);
                                 drain_video_out_rx(&mut video_out_rx);
+                                clear_local_stream_relay_tree(
+                                    &socket,
+                                    sess,
+                                    &mut seal_buf,
+                                    &mut relay_buf,
+                                )
+                                .await;
                                 sess.video_tx_queue.clear();
                                 sess.stream_subscribers.clear();
+                                sess.stream_subscriber_caps.clear();
                                 sess.local_preview_enabled = false;
                                 sess.stream_stop_announce_remaining = 0;
-                                audio_engine.set_share_stream_audio(config.share_audio);
+                                sess.last_tx_drop_seen = 0;
+                                sess.auto_bitrate = if config.is_auto_bitrate() {
+                                    Some(AutoBitrateController::new(
+                                        config.effective_bitrate_bps(),
+                                        Instant::now(),
+                                    ))
+                                } else {
+                                    None
+                                };
+                                audio_engine.set_share_stream_audio(false);
                                 sess.local_stream_config = Some(config.clone());
                                 if sess.local_peer_id != 0 {
                                     broadcast_stream_announce(
@@ -1011,6 +1146,7 @@ pub fn spawn_mesh_worker(
                                     .await;
                                     sess.last_stream_announce_at = Instant::now();
                                 }
+                                publish_stream_telemetry(Some(sess));
                                 let _ = evt_tx
                                     .send(MeshEvent::LocalStreamStatus {
                                         is_sharing: true,
@@ -1024,13 +1160,23 @@ pub fn spawn_mesh_worker(
                             drain_video_out_rx(&mut video_out_rx);
                             audio_engine.set_share_stream_audio(false);
                             if let Some(sess) = session.as_mut() {
+                                clear_local_stream_relay_tree(
+                                    &socket,
+                                    sess,
+                                    &mut seal_buf,
+                                    &mut relay_buf,
+                                )
+                                .await;
                                 sess.video_tx_queue.clear();
                                 if sess.local_preview_enabled && sess.watched_peer_id.is_none() {
                                     clear_video_slot(&video_frame_slot);
                                 }
                                 sess.local_preview_enabled = false;
                                 sess.local_stream_config = None;
+                                sess.auto_bitrate = None;
+                                sess.last_tx_drop_seen = 0;
                                 sess.stream_subscribers.clear();
+                                sess.stream_subscriber_caps.clear();
                                 sess.stream_stop_announce_remaining = 2;
                                 if sess.local_peer_id != 0 {
                                     broadcast_stream_announce(
@@ -1043,6 +1189,7 @@ pub fn spawn_mesh_worker(
                                     )
                                     .await;
                                 }
+                                publish_stream_telemetry(Some(sess));
                                 let _ = evt_tx
                                     .send(MeshEvent::LocalStreamStatus {
                                         is_sharing: false,
@@ -1055,6 +1202,7 @@ pub fn spawn_mesh_worker(
                             if let Some(sess) = session.as_mut() {
                                 if enabled && sess.local_stream_config.is_some() {
                                     if let Some(prev_pid) = sess.watched_peer_id.take() {
+                                        sess.watched_relay_role = None;
                                         sess.watching_awaiting_idr = false;
                                         send_stream_subscribe(
                                             &socket,
@@ -1074,8 +1222,10 @@ pub fn spawn_mesh_worker(
                                         &video_out_tx,
                                         &video_frame_slot,
                                         &video_notify,
+                                        Some(&audio_engine),
                                         true,
                                     );
+                                    publish_stream_telemetry(Some(sess));
                                 } else {
                                     sess.local_preview_enabled = false;
                                     reconcile_capture_worker(
@@ -1084,11 +1234,13 @@ pub fn spawn_mesh_worker(
                                         &video_out_tx,
                                         &video_frame_slot,
                                         &video_notify,
+                                        Some(&audio_engine),
                                         false,
                                     );
                                     if sess.watched_peer_id.is_none() {
                                         clear_video_slot(&video_frame_slot);
                                     }
+                                    publish_stream_telemetry(Some(sess));
                                 }
                             } else {
                                 clear_video_slot(&video_frame_slot);
@@ -1104,6 +1256,7 @@ pub fn spawn_mesh_worker(
                                         &video_out_tx,
                                         &video_frame_slot,
                                         &video_notify,
+                                        Some(&audio_engine),
                                         false,
                                     );
                                 }
@@ -1120,7 +1273,11 @@ pub fn spawn_mesh_worker(
                                         .await;
                                     }
                                 }
+                                let now = Instant::now();
                                 sess.watched_peer_id = peer_id;
+                                sess.watched_relay_role = None;
+                                sess.last_watched_video_rx = now;
+                                sess.last_direct_fallback_sent = now - STREAM_RELAY_SILENT_TIMEOUT;
                                 sess.watching_awaiting_idr = peer_id.is_some();
                                 sess.sent_decoder_error_to = None;
                                 sess.video_reassembler.reset();
@@ -1135,6 +1292,7 @@ pub fn spawn_mesh_worker(
                                     if relay_only {
                                         sess.watched_peer_id = None;
                                         sess.watching_awaiting_idr = false;
+                                        publish_stream_telemetry(Some(sess));
                                         let _ = evt_tx
                                             .send(MeshEvent::Error(
                                                 "Screen share requires Direct P2P or Peer-Mesh Relay (disabled over server relay)".to_string(),
@@ -1160,6 +1318,15 @@ pub fn spawn_mesh_worker(
                                         )
                                         .await;
                                     }
+                                    send_stream_relay_caps(
+                                        &socket,
+                                        sess,
+                                        &mut seal_buf,
+                                        &mut relay_buf,
+                                        target_pid,
+                                        false,
+                                    )
+                                    .await;
                                     send_stream_subscribe(
                                         &socket,
                                         sess,
@@ -1177,10 +1344,10 @@ pub fn spawn_mesh_worker(
                                         target_pid,
                                     )
                                     .await;
-                                    let now = Instant::now();
                                     sess.last_watch_retry_sent = now;
                                     sess.last_pli_sent = now;
                                 }
+                                publish_stream_telemetry(Some(sess));
                             } else {
                                 audio_engine.clear_stream_audio();
                                 clear_video_slot(&video_frame_slot);
@@ -1190,6 +1357,7 @@ pub fn spawn_mesh_worker(
                             if in_tray {
                                 if let Some(sess) = session.as_mut() {
                                     if let Some(prev_pid) = sess.watched_peer_id.take() {
+                                        sess.watched_relay_role = None;
                                         sess.watching_awaiting_idr = false;
                                         send_stream_subscribe(
                                             &socket,
@@ -1200,6 +1368,7 @@ pub fn spawn_mesh_worker(
                                             false,
                                         )
                                         .await;
+                                        publish_stream_telemetry(Some(sess));
                                     }
                                     sess.local_preview_enabled = false;
                                     sess.sent_decoder_error_to = None;
@@ -1209,6 +1378,7 @@ pub fn spawn_mesh_worker(
                                         &video_out_tx,
                                         &video_frame_slot,
                                         &video_notify,
+                                        Some(&audio_engine),
                                         false,
                                     );
                                     sess.video_reassembler.reset_and_shrink();
@@ -1487,6 +1657,7 @@ pub fn spawn_mesh_worker(
                                 )
                                 .await;
                             }
+                            publish_stream_telemetry(None);
                             break;
                         }
                     }
@@ -1555,6 +1726,10 @@ pub fn spawn_mesh_worker(
                                 .as_ref()
                                 .is_some_and(|c| c.share_audio);
                             if sharing_audio && !sess.stream_subscribers.is_empty() {
+                                let targets = active_direct_video_targets(sess);
+                                if targets.is_empty() {
+                                    continue;
+                                }
                                 let header = P2pHeader {
                                     msg_type: P2pMsgType::StreamAudioOpus,
                                     room_prefix: sess.room_prefix,
@@ -1565,7 +1740,7 @@ pub fn spawn_mesh_worker(
                                     opus_data: opus_bytes.to_vec(),
                                 };
                                 if sess.cipher.seal_packet(&header, &payload, &mut seal_buf).is_ok() {
-                                    for &sub_id in &sess.stream_subscribers {
+                                    for sub_id in targets {
                                         send_sealed_to_peer(
                                             &socket,
                                             sess,
@@ -1685,6 +1860,7 @@ pub fn spawn_mesh_worker(
                                             sess,
                                             code,
                                             &spake2_msg_a,
+                                            src_addr.ip(),
                                             &[src_addr],
                                         )
                                         .await;
@@ -2344,8 +2520,11 @@ pub fn spawn_mesh_worker(
 
                     if !degraded_to_server_relay.is_empty() {
                         enforce_video_route_policy(
+                            &socket,
                             sess,
                             &degraded_to_server_relay,
+                            &mut seal_buf,
+                            &mut relay_buf,
                             &mut capture_worker,
                             &video_out_tx,
                             &video_frame_slot,
@@ -2412,6 +2591,15 @@ pub fn spawn_mesh_worker(
                                 >= Duration::from_millis(400)
                         {
                             sess.last_watch_retry_sent = now;
+                            send_stream_relay_caps(
+                                &socket,
+                                sess,
+                                &mut seal_buf,
+                                &mut relay_buf,
+                                target_pid,
+                                false,
+                            )
+                            .await;
                             send_stream_subscribe(
                                 &socket,
                                 sess,
@@ -2432,6 +2620,52 @@ pub fn spawn_mesh_worker(
                                 )
                                 .await;
                                 sess.last_pli_sent = now;
+                            }
+                        }
+
+                        if can_stream {
+                            let relayed_parent = sess
+                                .watched_relay_role
+                                .as_ref()
+                                .filter(|r| {
+                                    r.origin_peer_id == target_pid
+                                        && r.parent_peer_id != target_pid
+                                        && r.parent_peer_id != 0
+                                })
+                                .map(|r| r.parent_peer_id);
+                            if let Some(parent_pid) = relayed_parent {
+                                let parent_alive = sess.peers.get(&parent_pid).is_some_and(|p| {
+                                    matches!(
+                                        p.status,
+                                        PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
+                                    )
+                                });
+                                let silent_stall = now.duration_since(sess.last_watched_video_rx)
+                                    >= STREAM_RELAY_SILENT_TIMEOUT;
+                                if (!parent_alive || silent_stall)
+                                    && now.duration_since(sess.last_direct_fallback_sent)
+                                        >= STREAM_RELAY_SILENT_TIMEOUT
+                                {
+                                    sess.last_direct_fallback_sent = now;
+                                    send_stream_relay_caps(
+                                        &socket,
+                                        sess,
+                                        &mut seal_buf,
+                                        &mut relay_buf,
+                                        target_pid,
+                                        true,
+                                    )
+                                    .await;
+                                    send_stream_pli(
+                                        &socket,
+                                        sess,
+                                        &mut seal_buf,
+                                        &mut relay_buf,
+                                        target_pid,
+                                    )
+                                    .await;
+                                    sess.last_pli_sent = now;
+                                }
                             }
                         }
                     }
@@ -2547,8 +2781,11 @@ pub fn spawn_mesh_worker(
 
                     if !went_stale.is_empty() {
                         enforce_video_route_policy(
+                            &socket,
                             sess,
                             &went_stale,
+                            &mut seal_buf,
+                            &mut relay_buf,
                             &mut capture_worker,
                             &video_out_tx,
                             &video_frame_slot,
@@ -2558,6 +2795,50 @@ pub fn spawn_mesh_worker(
                             &evt_tx,
                         )
                         .await;
+                    }
+
+                    // Re-evaluate expired direct-fallback overrides on streamer.
+                    if sess.local_stream_config.is_some() && !sess.stream_subscribers.is_empty() {
+                        let mut expired_any = false;
+                        for caps in sess.stream_subscriber_caps.values_mut() {
+                            if caps.prefer_direct_until.is_some_and(|until| now >= until) {
+                                caps.prefer_direct_until = None;
+                                expired_any = true;
+                            }
+                        }
+                        if expired_any {
+                            recompute_and_publish_stream_tree(
+                                &socket,
+                                sess,
+                                &mut seal_buf,
+                                &mut relay_buf,
+                                &capture_worker,
+                                now,
+                            )
+                            .await;
+                        }
+                    }
+
+                    // Auto bitrate AIMD: process TX drops and gradual recovery.
+                    if let (Some(worker), Some(ctrl)) =
+                        (capture_worker.as_ref(), sess.auto_bitrate.as_mut())
+                    {
+                        let drops = worker.tx_drop_count.load(Ordering::Relaxed);
+                        let delta = drops.saturating_sub(sess.last_tx_drop_seen);
+                        sess.last_tx_drop_seen = drops;
+                        let mut updated_bps = None;
+                        for _ in 0..delta.min(8) {
+                            if let Some(next) = ctrl.on_tx_drop(now) {
+                                updated_bps = Some(next);
+                            }
+                        }
+                        if updated_bps.is_none() {
+                            updated_bps = ctrl.on_tick(now);
+                        }
+                        if let Some(next_bps) = updated_bps {
+                            worker.target_bitrate_bps.store(next_bps, Ordering::Relaxed);
+                            publish_stream_telemetry(Some(sess));
+                        }
                     }
                 }
 
@@ -2747,8 +3028,24 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
                         if sess.stream_subscribers.remove(&old_id) {
                             sess.stream_subscribers.insert(rec.peer_id);
                         }
+                        if let Some(caps) = sess.stream_subscriber_caps.remove(&old_id) {
+                            sess.stream_subscriber_caps.insert(rec.peer_id, caps);
+                        }
                         if sess.watched_peer_id == Some(old_id) {
                             sess.watched_peer_id = Some(rec.peer_id);
+                        }
+                        if let Some(role) = sess.watched_relay_role.as_mut() {
+                            if role.origin_peer_id == old_id {
+                                role.origin_peer_id = rec.peer_id;
+                            }
+                            if role.parent_peer_id == old_id {
+                                role.parent_peer_id = rec.peer_id;
+                            }
+                            for c in &mut role.children {
+                                if *c == old_id {
+                                    *c = rec.peer_id;
+                                }
+                            }
                         }
                         io.audio_engine.remove_peer(old_id);
                         for other in sess.peers.values_mut() {
@@ -2804,6 +3101,7 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
 
             let mut sub_changed = false;
             let mut removed_any = false;
+            let mut relay_parent_lost = false;
             for id in stale {
                 removed_any = true;
                 sess.peers.remove(&id);
@@ -2817,8 +3115,16 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
                 if sess.stream_subscribers.remove(&id) {
                     sub_changed = true;
                 }
+                sess.stream_subscriber_caps.remove(&id);
+                if let Some(role) = sess.watched_relay_role.as_mut() {
+                    role.children.retain(|&c| c != id);
+                    if role.parent_peer_id == id && role.origin_peer_id != id {
+                        relay_parent_lost = true;
+                    }
+                }
                 if sess.watched_peer_id == Some(id) {
                     sess.watched_peer_id = None;
+                    sess.watched_relay_role = None;
                     sess.watching_awaiting_idr = false;
                     sess.sent_decoder_error_to = None;
                     sess.video_reassembler.reset();
@@ -2836,13 +3142,32 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
                 io.audio_engine.remove_peer(id);
                 io.audio_engine.play_cue(SoundCue::PeerLeave);
             }
+            if relay_parent_lost {
+                if let Some(origin_pid) = sess.watched_peer_id {
+                    sess.last_direct_fallback_sent = now;
+                    send_stream_relay_caps(
+                        io.socket,
+                        sess,
+                        io.seal_buf,
+                        io.relay_buf,
+                        origin_pid,
+                        true,
+                    )
+                    .await;
+                    send_stream_pli(io.socket, sess, io.seal_buf, io.relay_buf, origin_pid).await;
+                    sess.last_pli_sent = now;
+                }
+            }
             if removed_any {
                 let route_changes =
                     reconcile_mesh_routes(io.socket, sess, io.seal_buf, io.relay_buf, now).await;
                 if !route_changes.is_empty() {
                     enforce_video_route_policy(
+                        io.socket,
                         sess,
                         &route_changes,
+                        io.seal_buf,
+                        io.relay_buf,
                         io.capture_worker,
                         io.video_out_tx,
                         io.video_frame_slot,
@@ -2872,14 +3197,26 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
                     io.video_out_tx,
                     io.video_frame_slot,
                     io.video_notify,
+                    Some(io.audio_engine),
                     false,
                 );
+                recompute_and_publish_stream_tree(
+                    io.socket,
+                    sess,
+                    io.seal_buf,
+                    io.relay_buf,
+                    io.capture_worker,
+                    now,
+                )
+                .await;
                 io.evt_tx
                     .send(MeshEvent::LocalStreamStatus {
                         is_sharing: sess.local_stream_config.is_some(),
                         subscriber_count: sess.stream_subscribers.len(),
                     })
                     .await;
+            } else if removed_any {
+                publish_stream_telemetry(Some(sess));
             }
         }
         SignalingPacket::S2cError { code } => {
@@ -3036,10 +3373,12 @@ async fn handle_p2p_rx(
         let replay_ok = match header.msg_type {
             P2pMsgType::AudioOpus => peer.replay_voice.check_and_accept(header.seq_num),
             P2pMsgType::AudioDtxKeepalive => peer.replay_dtx.check_and_accept(header.seq_num),
-            P2pMsgType::StreamAudioOpus => {
+            P2pMsgType::StreamAudioOpus | P2pMsgType::StreamAudioRelayOpus => {
                 peer.replay_stream_audio.check_and_accept(header.seq_num)
             }
-            P2pMsgType::VideoFrameFrag => peer.replay_video.check_and_accept(header.seq_num),
+            P2pMsgType::VideoFrameFrag | P2pMsgType::VideoRelayFrag => {
+                peer.replay_video.check_and_accept(header.seq_num)
+            }
             _ => peer.replay_control.check_and_accept(header.seq_num),
         };
         if !replay_ok {
@@ -3181,6 +3520,15 @@ async fn handle_p2p_rx(
         && sess.watching_awaiting_idr
     {
         sess.last_watch_retry_sent = now;
+        send_stream_relay_caps(
+            socket,
+            sess,
+            io.seal_buf,
+            io.relay_buf,
+            header.sender_peer_id,
+            false,
+        )
+        .await;
         send_stream_subscribe(
             socket,
             sess,
@@ -3330,8 +3678,11 @@ async fn handle_p2p_rx(
                 reconcile_mesh_routes(socket, sess, io.seal_buf, io.relay_buf, now).await;
             if !route_changes.is_empty() {
                 enforce_video_route_policy(
+                    socket,
                     sess,
                     &route_changes,
+                    io.seal_buf,
+                    io.relay_buf,
                     io.capture_worker,
                     io.video_out_tx,
                     io.video_frame_slot,
@@ -3406,12 +3757,14 @@ async fn handle_p2p_rx(
             }
             if !is_streaming && sess.watched_peer_id == Some(header.sender_peer_id) {
                 sess.watched_peer_id = None;
+                sess.watched_relay_role = None;
                 sess.watching_awaiting_idr = false;
                 sess.sent_decoder_error_to = None;
                 sess.video_reassembler.reset();
                 io.decode_handle.reset();
                 io.audio_engine.clear_stream_audio();
                 clear_video_slot(io.video_frame_slot);
+                publish_stream_telemetry(Some(sess));
             }
             if stream_changed {
                 let _ = io
@@ -3428,6 +3781,7 @@ async fn handle_p2p_rx(
                 let changed = if subscribe {
                     sess.stream_subscribers.insert(header.sender_peer_id)
                 } else {
+                    sess.stream_subscriber_caps.remove(&header.sender_peer_id);
                     sess.stream_subscribers.remove(&header.sender_peer_id)
                 };
                 if !subscribe && sess.stream_subscribers.is_empty() {
@@ -3440,9 +3794,22 @@ async fn handle_p2p_rx(
                     io.video_out_tx,
                     io.video_frame_slot,
                     io.video_notify,
+                    Some(io.audio_engine),
                     force_idr,
                 );
+                recompute_and_publish_stream_tree(
+                    socket,
+                    sess,
+                    io.seal_buf,
+                    io.relay_buf,
+                    io.capture_worker,
+                    now,
+                )
+                .await;
                 if changed {
+                    if let Some(ctrl) = sess.auto_bitrate.as_mut() {
+                        ctrl.note_topology_change(now);
+                    }
                     let _ = io
                         .evt_tx
                         .send(MeshEvent::LocalStreamStatus {
@@ -3453,11 +3820,100 @@ async fn handle_p2p_rx(
                 }
             }
         }
+        P2pPayload::StreamRelayCaps {
+            origin_peer_id,
+            flags,
+        } => {
+            if sess.local_stream_config.is_some() && origin_peer_id == sess.local_peer_id {
+                let supports_relay = (flags & STREAM_RELAY_FLAG_SUPPORTED) != 0;
+                let can_be_relay = (flags & STREAM_RELAY_FLAG_CAN_RELAY) != 0;
+                let prefer_direct = (flags & STREAM_RELAY_FLAG_PREFER_DIRECT) != 0;
+                let entry = sess
+                    .stream_subscriber_caps
+                    .entry(header.sender_peer_id)
+                    .or_default();
+                entry.supports_relay = supports_relay;
+                entry.can_be_relay = can_be_relay;
+                if prefer_direct {
+                    entry.prefer_direct_until = Some(now + STREAM_PREFER_DIRECT_TTL);
+                }
+                if sess.stream_subscribers.contains(&header.sender_peer_id) {
+                    recompute_and_publish_stream_tree(
+                        socket,
+                        sess,
+                        io.seal_buf,
+                        io.relay_buf,
+                        io.capture_worker,
+                        now,
+                    )
+                    .await;
+                }
+            }
+        }
+        P2pPayload::StreamRelayAssign {
+            origin_peer_id,
+            generation,
+            parent_peer_id,
+            children,
+        } => {
+            if header.sender_peer_id != origin_peer_id {
+                return;
+            }
+            if sess
+                .watched_relay_role
+                .as_ref()
+                .is_some_and(|r| r.origin_peer_id == origin_peer_id && generation < r.generation)
+            {
+                return;
+            }
+            if parent_peer_id == 0 || sess.watched_peer_id != Some(origin_peer_id) {
+                if sess
+                    .watched_relay_role
+                    .as_ref()
+                    .is_some_and(|r| r.origin_peer_id == origin_peer_id)
+                {
+                    sess.watched_relay_role = None;
+                    publish_stream_telemetry(Some(sess));
+                }
+                return;
+            }
+            let mut clean_children = Vec::with_capacity(children.len());
+            for child in children {
+                if child != 0
+                    && child != sess.local_peer_id
+                    && child != origin_peer_id
+                    && child != parent_peer_id
+                    && !clean_children.contains(&child)
+                {
+                    clean_children.push(child);
+                }
+            }
+            let parent_changed = sess
+                .watched_relay_role
+                .as_ref()
+                .is_none_or(|r| r.parent_peer_id != parent_peer_id);
+            if parent_changed {
+                sess.last_watched_video_rx = now;
+            }
+            sess.watched_relay_role = Some(ActiveStreamRelayRole {
+                origin_peer_id,
+                generation,
+                parent_peer_id,
+                children: clean_children,
+            });
+            publish_stream_telemetry(Some(sess));
+        }
         P2pPayload::StreamPli => {
             if let Some(worker) = io.capture_worker.as_ref() {
                 if now.duration_since(sess.last_pli_handled) >= Duration::from_millis(200) {
                     sess.last_pli_handled = now;
                     worker.force_idr.store(true, Ordering::Release);
+                    if let Some(ctrl) = sess.auto_bitrate.as_mut() {
+                        if let Some(next_bps) = ctrl.on_pli(now) {
+                            worker.target_bitrate_bps.store(next_bps, Ordering::Relaxed);
+                            publish_stream_telemetry(Some(sess));
+                        }
+                    }
                 }
             }
         }
@@ -3468,53 +3924,43 @@ async fn handle_p2p_rx(
             flags,
             data,
         } => {
-            if sess.watched_peer_id == Some(header.sender_peer_id) {
-                let (frame_opt, need_pli) = sess
-                    .video_reassembler
-                    .push_fragment(frame_id, frag_idx, frag_count, flags, data);
-                if need_pli {
-                    sess.watching_awaiting_idr = true;
-                }
-                if need_pli && now.duration_since(sess.last_pli_sent) > Duration::from_millis(120) {
-                    send_stream_pli(
-                        socket,
-                        sess,
-                        io.seal_buf,
-                        io.relay_buf,
-                        header.sender_peer_id,
-                    )
-                    .await;
-                    sess.last_pli_sent = now;
-                }
-                if let Some(reassembled) = frame_opt {
-                    sess.watching_awaiting_idr = false;
-                    let generation = io.decode_handle.generation.load(Ordering::Acquire);
-                    let job = DecodeJob::Frame {
-                        streamer_peer_id: header.sender_peer_id,
-                        generation,
-                        annex_b_bytes: reassembled.annex_b_bytes,
-                    };
-                    match io.decode_handle.tx.try_send(job) {
-                        Ok(()) => {}
-                        Err(std::sync::mpsc::TrySendError::Full(_)) => {
-                            sess.video_reassembler.reset();
-                            sess.watching_awaiting_idr = true;
-                            if now.duration_since(sess.last_pli_sent) > Duration::from_millis(120) {
-                                send_stream_pli(
-                                    socket,
-                                    sess,
-                                    io.seal_buf,
-                                    io.relay_buf,
-                                    header.sender_peer_id,
-                                )
-                                .await;
-                                sess.last_pli_sent = now;
-                            }
-                        }
-                        Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {}
-                    }
-                }
-            }
+            handle_incoming_video_frag(
+                socket,
+                sess,
+                io,
+                now,
+                header.sender_peer_id,
+                header.sender_peer_id,
+                frame_id,
+                frag_idx,
+                frag_count,
+                flags,
+                data,
+            )
+            .await;
+        }
+        P2pPayload::VideoRelayFrag {
+            origin_peer_id,
+            frame_id,
+            frag_idx,
+            frag_count,
+            flags,
+            data,
+        } => {
+            handle_incoming_video_frag(
+                socket,
+                sess,
+                io,
+                now,
+                origin_peer_id,
+                header.sender_peer_id,
+                frame_id,
+                frag_idx,
+                frag_count,
+                flags,
+                data,
+            )
+            .await;
         }
         P2pPayload::StreamDecoderError {
             failed_codec,
@@ -3525,6 +3971,12 @@ async fn handle_p2p_rx(
                     if cfg.codec == VideoCodec::H265 {
                         cfg.codec = VideoCodec::H264;
                         let cfg_clone = cfg.clone();
+                        if cfg_clone.is_auto_bitrate() {
+                            sess.auto_bitrate = Some(AutoBitrateController::new(
+                                cfg_clone.effective_bitrate_bps(),
+                                now,
+                            ));
+                        }
                         stop_capture_worker(io.capture_worker);
                         reconcile_capture_worker(
                             sess,
@@ -3532,6 +3984,7 @@ async fn handle_p2p_rx(
                             io.video_out_tx,
                             io.video_frame_slot,
                             io.video_notify,
+                            Some(io.audio_engine),
                             true,
                         );
                         broadcast_stream_announce(
@@ -3543,6 +3996,7 @@ async fn handle_p2p_rx(
                             Some(&cfg_clone),
                         )
                         .await;
+                        publish_stream_telemetry(Some(sess));
                         let _ = io
                             .evt_tx
                             .send(MeshEvent::StreamCodecFallbackToH264 { reason })
@@ -3552,17 +4006,32 @@ async fn handle_p2p_rx(
             }
         }
         P2pPayload::StreamAudioOpus { opus_data } => {
-            if sess.watched_peer_id == Some(header.sender_peer_id) {
-                #[cfg(test)]
-                {
-                    sess.stream_audio_rx_count = sess.stream_audio_rx_count.saturating_add(1);
-                }
-                io.audio_engine.push_remote_stream_opus(
-                    header.sender_peer_id,
-                    header.seq_num,
-                    &opus_data,
-                );
-            }
+            handle_incoming_stream_audio(
+                socket,
+                sess,
+                io,
+                header.sender_peer_id,
+                header.sender_peer_id,
+                header.seq_num,
+                opus_data,
+            )
+            .await;
+        }
+        P2pPayload::StreamAudioRelayOpus {
+            origin_peer_id,
+            origin_seq_num,
+            opus_data,
+        } => {
+            handle_incoming_stream_audio(
+                socket,
+                sess,
+                io,
+                origin_peer_id,
+                header.sender_peer_id,
+                origin_seq_num,
+                opus_data,
+            )
+            .await;
         }
         other => {
             let peers = connected_peer_list(sess);
@@ -3805,6 +4274,7 @@ async fn reconcile_mesh_routes(
         }
         if sess.watched_peer_id == Some(pid) && sess.watching_awaiting_idr {
             sess.last_watch_retry_sent = now;
+            send_stream_relay_caps(socket, sess, seal_buf, relay_buf, pid, false).await;
             send_stream_subscribe(socket, sess, seal_buf, relay_buf, pid, true).await;
             send_stream_pli(socket, sess, seal_buf, relay_buf, pid).await;
             sess.last_pli_sent = now;
@@ -3816,8 +4286,11 @@ async fn reconcile_mesh_routes(
 
 #[allow(clippy::too_many_arguments)]
 async fn enforce_video_route_policy(
+    socket: &UdpSocket,
     sess: &mut ActiveSession,
     affected_peers: &[PeerId],
+    seal_buf: &mut Vec<u8>,
+    relay_buf: &mut Vec<u8>,
     capture_worker: &mut Option<CaptureWorkerHandle>,
     video_out_tx: &mpsc::Sender<Vec<VideoPacketOut>>,
     video_frame_slot: &Arc<Mutex<Option<DecodedVideoFrame>>>,
@@ -3826,8 +4299,10 @@ async fn enforce_video_route_policy(
     audio_engine: &AudioEngineHandle,
     evt_tx: &NotifyingEventTx,
 ) {
+    let now = Instant::now();
     let mut sub_changed = false;
     let mut stopped_watch = false;
+    let mut relay_parent_degraded = false;
 
     for &pid in affected_peers {
         let allows_video = sess.peers.get(&pid).is_some_and(|p| {
@@ -3840,8 +4315,16 @@ async fn enforce_video_route_policy(
             if sess.stream_subscribers.remove(&pid) {
                 sub_changed = true;
             }
+            sess.stream_subscriber_caps.remove(&pid);
+            if let Some(role) = sess.watched_relay_role.as_mut() {
+                role.children.retain(|&c| c != pid);
+                if role.parent_peer_id == pid && role.origin_peer_id != pid {
+                    relay_parent_degraded = true;
+                }
+            }
             if sess.watched_peer_id == Some(pid) {
                 sess.watched_peer_id = None;
+                sess.watched_relay_role = None;
                 sess.watching_awaiting_idr = false;
                 sess.sent_decoder_error_to = None;
                 sess.video_reassembler.reset();
@@ -3850,6 +4333,15 @@ async fn enforce_video_route_policy(
                 clear_video_slot(video_frame_slot);
                 stopped_watch = true;
             }
+        }
+    }
+
+    if relay_parent_degraded {
+        if let Some(origin_pid) = sess.watched_peer_id {
+            sess.last_direct_fallback_sent = now;
+            send_stream_relay_caps(socket, sess, seal_buf, relay_buf, origin_pid, true).await;
+            send_stream_pli(socket, sess, seal_buf, relay_buf, origin_pid).await;
+            sess.last_pli_sent = now;
         }
     }
 
@@ -3863,14 +4355,19 @@ async fn enforce_video_route_policy(
             video_out_tx,
             video_frame_slot,
             video_notify,
+            Some(audio_engine),
             false,
         );
+        recompute_and_publish_stream_tree(socket, sess, seal_buf, relay_buf, capture_worker, now)
+            .await;
         let _ = evt_tx
             .send(MeshEvent::LocalStreamStatus {
                 is_sharing: sess.local_stream_config.is_some(),
                 subscriber_count: sess.stream_subscribers.len(),
             })
             .await;
+    } else if stopped_watch || relay_parent_degraded {
+        publish_stream_telemetry(Some(sess));
     }
 
     if stopped_watch {
@@ -4112,6 +4609,30 @@ fn clear_video_slot(slot: &Mutex<Option<DecodedVideoFrame>>) {
     *slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
+fn active_direct_video_targets(sess: &ActiveSession) -> Vec<PeerId> {
+    let use_tree = sess.stream_relay_tree.origin_peer_id == sess.local_peer_id
+        && !sess.stream_relay_tree.direct_children.is_empty()
+        && sess.stream_relay_tree.parent_of.len() == sess.stream_subscribers.len();
+
+    let candidates: Vec<PeerId> = if use_tree {
+        sess.stream_relay_tree.direct_children.clone()
+    } else {
+        sess.stream_subscribers.iter().copied().collect()
+    };
+
+    candidates
+        .into_iter()
+        .filter(|&pid| {
+            sess.peers.get(&pid).is_some_and(|p| {
+                matches!(
+                    p.status,
+                    PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
+                )
+            })
+        })
+        .collect()
+}
+
 async fn flush_video_tx_burst(
     socket: &UdpSocket,
     sess: &mut ActiveSession,
@@ -4126,26 +4647,20 @@ async fn flush_video_tx_burst(
         return;
     }
 
-    let subs: Vec<PeerId> = sess
-        .stream_subscribers
-        .iter()
-        .copied()
-        .filter(|&pid| {
-            sess.peers.get(&pid).is_some_and(|p| {
-                matches!(
-                    p.status,
-                    PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
-                )
-            })
-        })
-        .collect();
+    let subs = active_direct_video_targets(sess);
     if subs.is_empty() {
         sess.video_tx_queue.clear();
         return;
     }
 
     let start = sess.video_tx_queue.cursor;
-    let end = (start + VIDEO_TX_BURST_PACKETS).min(sess.video_tx_queue.frags.len());
+    let remaining = sess.video_tx_queue.frags.len().saturating_sub(start);
+    let burst = if remaining > 96 {
+        VIDEO_TX_HIGH_QUEUE_BURST_PACKETS
+    } else {
+        VIDEO_TX_BURST_PACKETS
+    };
+    let end = (start + burst).min(sess.video_tx_queue.frags.len());
     sess.video_tx_queue.cursor = end;
 
     for idx in start..end {
@@ -4199,21 +4714,37 @@ fn reconcile_capture_worker(
     video_out_tx: &mpsc::Sender<Vec<VideoPacketOut>>,
     video_frame_slot: &Arc<Mutex<Option<DecodedVideoFrame>>>,
     video_notify: &Arc<Notify>,
+    audio_engine: Option<&AudioEngineHandle>,
     force_idr: bool,
 ) {
     let Some(cfg) = sess.local_stream_config.as_ref() else {
         stop_capture_worker(capture_handle);
+        if let Some(ae) = audio_engine {
+            ae.set_share_stream_audio(false);
+        }
         return;
     };
     let has_subs = !sess.stream_subscribers.is_empty();
+    if let Some(ae) = audio_engine {
+        ae.set_share_stream_audio(has_subs && cfg.share_audio);
+    }
     let preview_on = sess.local_preview_enabled;
     if !has_subs && !preview_on {
         stop_capture_worker(capture_handle);
         return;
     }
 
+    let initial_bitrate_bps = sess
+        .auto_bitrate
+        .as_ref()
+        .map(AutoBitrateController::current_bps)
+        .unwrap_or_else(|| cfg.effective_bitrate_bps());
+
     if let Some(existing) = capture_handle.as_ref() {
         existing.preview_active.store(preview_on, Ordering::Release);
+        existing
+            .target_bitrate_bps
+            .store(initial_bitrate_bps, Ordering::Relaxed);
         let prev_subs = existing.subs_active.swap(has_subs, Ordering::AcqRel);
         if force_idr || (!prev_subs && has_subs) {
             existing.force_idr.store(true, Ordering::Release);
@@ -4225,6 +4756,8 @@ fn reconcile_capture_worker(
     let force_idr_flag = Arc::new(AtomicBool::new(true));
     let preview_flag = Arc::new(AtomicBool::new(preview_on));
     let subs_flag = Arc::new(AtomicBool::new(has_subs));
+    let target_bitrate = Arc::new(AtomicU32::new(initial_bitrate_bps));
+    let tx_drop_count = Arc::new(AtomicU64::new(0));
     let encode_wake: Arc<VideoEncodeWake> = Arc::new((Mutex::new(None), Condvar::new()));
 
     let stop_cap = Arc::clone(&stop);
@@ -4239,6 +4772,8 @@ fn reconcile_capture_worker(
     let stop_enc = Arc::clone(&stop);
     let force_enc = Arc::clone(&force_idr_flag);
     let subs_enc = Arc::clone(&subs_flag);
+    let bitrate_enc = Arc::clone(&target_bitrate);
+    let drops_enc = Arc::clone(&tx_drop_count);
     let wake_enc = Arc::clone(&encode_wake);
     let frame_counter = Arc::clone(&sess.next_video_frame_id);
     let enc_cfg = cfg.clone();
@@ -4249,7 +4784,7 @@ fn reconcile_capture_worker(
         .spawn(move || {
             let mut encoder = H264Encoder::new_with_codec(
                 enc_cfg.fps.as_u8(),
-                enc_cfg.bitrate_bps,
+                initial_bitrate_bps,
                 enc_cfg.codec,
             );
             while !stop_enc.load(Ordering::Acquire) {
@@ -4268,7 +4803,15 @@ fn reconcile_capture_worker(
                     }
                 };
 
-                if subs_enc.load(Ordering::Acquire) && tx.capacity() > 0 {
+                if subs_enc.load(Ordering::Acquire) {
+                    if tx.capacity() == 0 {
+                        drops_enc.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
+                    let desired_bps = bitrate_enc.load(Ordering::Relaxed);
+                    if desired_bps != encoder.bitrate_bps() {
+                        encoder.set_bitrate_bps(desired_bps);
+                    }
                     if force_enc.swap(false, Ordering::AcqRel) {
                         encoder.force_keyframe();
                     }
@@ -4340,6 +4883,8 @@ fn reconcile_capture_worker(
         force_idr: force_idr_flag,
         preview_active: preview_flag,
         subs_active: subs_flag,
+        target_bitrate_bps: target_bitrate,
+        tx_drop_count,
         encode_wake,
     });
 }
@@ -4524,6 +5069,410 @@ async fn send_stream_decoder_error(
     }
 }
 
+async fn send_stream_relay_caps(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    seal_buf: &mut Vec<u8>,
+    relay_buf: &mut Vec<u8>,
+    origin_peer_id: PeerId,
+    prefer_direct: bool,
+) {
+    if sess.local_peer_id == 0 || peer_endpoint(sess, origin_peer_id).is_none() {
+        return;
+    }
+    let mut flags = STREAM_RELAY_FLAG_SUPPORTED;
+    if sess.local_can_be_stream_relay {
+        flags |= STREAM_RELAY_FLAG_CAN_RELAY;
+    }
+    if prefer_direct {
+        flags |= STREAM_RELAY_FLAG_PREFER_DIRECT;
+    }
+    sess.control_seq = sess.control_seq.wrapping_add(1);
+    let hdr = P2pHeader {
+        msg_type: P2pMsgType::StreamRelayCaps,
+        room_prefix: sess.room_prefix,
+        sender_peer_id: sess.local_peer_id,
+        seq_num: sess.control_seq,
+    };
+    let payload = P2pPayload::StreamRelayCaps {
+        origin_peer_id,
+        flags,
+    };
+    if sess.cipher.seal_packet(&hdr, &payload, seal_buf).is_ok() {
+        send_sealed_to_peer(
+            socket,
+            sess,
+            origin_peer_id,
+            P2pMsgType::StreamRelayCaps,
+            seal_buf,
+            relay_buf,
+        )
+        .await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_stream_relay_assign(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    seal_buf: &mut Vec<u8>,
+    relay_buf: &mut Vec<u8>,
+    target_peer_id: PeerId,
+    generation: u32,
+    parent_peer_id: PeerId,
+    children: Vec<PeerId>,
+) {
+    if sess.local_peer_id == 0 || peer_endpoint(sess, target_peer_id).is_none() {
+        return;
+    }
+    sess.control_seq = sess.control_seq.wrapping_add(1);
+    let hdr = P2pHeader {
+        msg_type: P2pMsgType::StreamRelayAssign,
+        room_prefix: sess.room_prefix,
+        sender_peer_id: sess.local_peer_id,
+        seq_num: sess.control_seq,
+    };
+    let payload = P2pPayload::StreamRelayAssign {
+        origin_peer_id: sess.local_peer_id,
+        generation,
+        parent_peer_id,
+        children,
+    };
+    if sess.cipher.seal_packet(&hdr, &payload, seal_buf).is_ok() {
+        send_sealed_to_peer(
+            socket,
+            sess,
+            target_peer_id,
+            P2pMsgType::StreamRelayAssign,
+            seal_buf,
+            relay_buf,
+        )
+        .await;
+    }
+}
+
+async fn clear_local_stream_relay_tree(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    seal_buf: &mut Vec<u8>,
+    relay_buf: &mut Vec<u8>,
+) {
+    let old_peers: Vec<PeerId> = sess.stream_relay_tree.parent_of.keys().copied().collect();
+    sess.stream_relay_tree = StreamRelayTree::default();
+    if old_peers.is_empty() || sess.local_peer_id == 0 {
+        return;
+    }
+    sess.stream_relay_generation = sess.stream_relay_generation.wrapping_add(1).max(1);
+    let generation = sess.stream_relay_generation;
+    for pid in old_peers {
+        send_stream_relay_assign(
+            socket,
+            sess,
+            seal_buf,
+            relay_buf,
+            pid,
+            generation,
+            0,
+            Vec::new(),
+        )
+        .await;
+    }
+}
+
+async fn recompute_and_publish_stream_tree(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    seal_buf: &mut Vec<u8>,
+    relay_buf: &mut Vec<u8>,
+    capture_worker: &Option<CaptureWorkerHandle>,
+    now: Instant,
+) {
+    if sess.local_peer_id == 0 {
+        return;
+    }
+    if sess.local_stream_config.is_none() || sess.stream_subscribers.is_empty() {
+        clear_local_stream_relay_tree(socket, sess, seal_buf, relay_buf).await;
+        publish_stream_telemetry(Some(sess));
+        return;
+    }
+
+    let mut nodes = Vec::with_capacity(sess.stream_subscribers.len());
+    for &pid in &sess.stream_subscribers {
+        let Some(peer) = sess.peers.get(&pid) else {
+            continue;
+        };
+        let is_server_relayed = !matches!(
+            peer.status,
+            PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
+        );
+        let is_direct_p2p = peer.status == PeerConnStatus::Connected;
+        let caps = sess
+            .stream_subscriber_caps
+            .get(&pid)
+            .copied()
+            .unwrap_or_default();
+        let prefer_direct = caps.prefer_direct_until.is_some_and(|until| now < until);
+        nodes.push(StreamSubscriberNode {
+            peer_id: pid,
+            rtt_ms: peer.rtt_ms,
+            is_direct_p2p,
+            is_server_relayed,
+            supports_stream_relay: caps.supports_relay,
+            can_be_relay_node: caps.can_be_relay,
+            prefer_direct,
+        });
+    }
+
+    let new_tree = compute_stream_relay_tree(sess.local_peer_id, &nodes);
+    let old_tree = std::mem::replace(&mut sess.stream_relay_tree, new_tree);
+
+    let mut all_peers: HashSet<PeerId> = old_tree.parent_of.keys().copied().collect();
+    all_peers.extend(sess.stream_relay_tree.parent_of.keys().copied());
+
+    let mut updates: Vec<(PeerId, PeerId, Vec<PeerId>)> = Vec::new();
+    let mut parent_switched = false;
+
+    for pid in all_peers {
+        let old_parent = old_tree.parent_for(pid).unwrap_or(0);
+        let old_children = old_tree.children_for(pid);
+        let new_parent = sess.stream_relay_tree.parent_for(pid).unwrap_or(0);
+        let new_children = sess.stream_relay_tree.children_for(pid).to_vec();
+        let supports_relay = sess
+            .stream_subscriber_caps
+            .get(&pid)
+            .is_some_and(|c| c.supports_relay);
+
+        if old_parent != new_parent || old_children != new_children.as_slice() {
+            if new_parent != 0 && old_parent != new_parent {
+                parent_switched = true;
+            }
+            if supports_relay || old_parent != 0 {
+                updates.push((pid, new_parent, new_children));
+            }
+        }
+    }
+
+    if !updates.is_empty() {
+        sess.stream_relay_generation = sess.stream_relay_generation.wrapping_add(1).max(1);
+        let generation = sess.stream_relay_generation;
+        for (pid, parent, children) in updates {
+            send_stream_relay_assign(
+                socket, sess, seal_buf, relay_buf, pid, generation, parent, children,
+            )
+            .await;
+        }
+        if parent_switched {
+            if let Some(worker) = capture_worker.as_ref() {
+                worker.force_idr.store(true, Ordering::Release);
+            }
+            if let Some(ctrl) = sess.auto_bitrate.as_mut() {
+                ctrl.note_topology_change(now);
+            }
+        }
+    }
+
+    publish_stream_telemetry(Some(sess));
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_incoming_video_frag(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    io: &mut MeshRxCtx<'_>,
+    now: Instant,
+    origin_peer_id: PeerId,
+    sender_peer_id: PeerId,
+    frame_id: u32,
+    frag_idx: u16,
+    frag_count: u16,
+    flags: u8,
+    data: Vec<u8>,
+) {
+    if sender_peer_id == sess.local_peer_id {
+        return;
+    }
+
+    let forward_children: Vec<PeerId> = sess
+        .watched_relay_role
+        .as_ref()
+        .filter(|role| {
+            role.origin_peer_id == origin_peer_id
+                && role.parent_peer_id == sender_peer_id
+                && !role.children.is_empty()
+        })
+        .map(|role| {
+            role.children
+                .iter()
+                .copied()
+                .filter(|&cid| {
+                    cid != sess.local_peer_id
+                        && cid != origin_peer_id
+                        && cid != sender_peer_id
+                        && sess.peers.get(&cid).is_some_and(|p| {
+                            matches!(
+                                p.status,
+                                PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
+                            )
+                        })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if !forward_children.is_empty() {
+        sess.video_seq = sess.video_seq.wrapping_add(1);
+        let fwd_hdr = P2pHeader {
+            msg_type: P2pMsgType::VideoRelayFrag,
+            room_prefix: sess.room_prefix,
+            sender_peer_id: sess.local_peer_id,
+            seq_num: sess.video_seq,
+        };
+        let fwd_payload = P2pPayload::VideoRelayFrag {
+            origin_peer_id,
+            frame_id,
+            frag_idx,
+            frag_count,
+            flags,
+            data: data.clone(),
+        };
+        if sess
+            .cipher
+            .seal_packet(&fwd_hdr, &fwd_payload, io.seal_buf)
+            .is_ok()
+        {
+            for child_id in forward_children {
+                send_sealed_to_peer(
+                    socket,
+                    sess,
+                    child_id,
+                    P2pMsgType::VideoRelayFrag,
+                    io.seal_buf,
+                    io.relay_buf,
+                )
+                .await;
+            }
+        }
+    }
+
+    if sess.watched_peer_id == Some(origin_peer_id) {
+        sess.last_watched_video_rx = now;
+        let (frame_opt, need_pli) = sess
+            .video_reassembler
+            .push_fragment(frame_id, frag_idx, frag_count, flags, data);
+        if need_pli {
+            sess.watching_awaiting_idr = true;
+        }
+        if need_pli && now.duration_since(sess.last_pli_sent) > Duration::from_millis(120) {
+            send_stream_pli(socket, sess, io.seal_buf, io.relay_buf, origin_peer_id).await;
+            sess.last_pli_sent = now;
+        }
+        if let Some(reassembled) = frame_opt {
+            sess.watching_awaiting_idr = false;
+            let generation = io.decode_handle.generation.load(Ordering::Acquire);
+            let job = DecodeJob::Frame {
+                streamer_peer_id: origin_peer_id,
+                generation,
+                annex_b_bytes: reassembled.annex_b_bytes,
+            };
+            match io.decode_handle.tx.try_send(job) {
+                Ok(()) => {}
+                Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                    sess.video_reassembler.reset();
+                    sess.watching_awaiting_idr = true;
+                    if now.duration_since(sess.last_pli_sent) > Duration::from_millis(120) {
+                        send_stream_pli(socket, sess, io.seal_buf, io.relay_buf, origin_peer_id)
+                            .await;
+                        sess.last_pli_sent = now;
+                    }
+                }
+                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {}
+            }
+        }
+    }
+}
+
+async fn handle_incoming_stream_audio(
+    socket: &UdpSocket,
+    sess: &mut ActiveSession,
+    io: &mut MeshRxCtx<'_>,
+    origin_peer_id: PeerId,
+    sender_peer_id: PeerId,
+    origin_seq_num: u64,
+    opus_data: Vec<u8>,
+) {
+    if sender_peer_id == sess.local_peer_id {
+        return;
+    }
+
+    let forward_children: Vec<PeerId> = sess
+        .watched_relay_role
+        .as_ref()
+        .filter(|role| {
+            role.origin_peer_id == origin_peer_id
+                && role.parent_peer_id == sender_peer_id
+                && !role.children.is_empty()
+        })
+        .map(|role| {
+            role.children
+                .iter()
+                .copied()
+                .filter(|&cid| {
+                    cid != sess.local_peer_id
+                        && cid != origin_peer_id
+                        && cid != sender_peer_id
+                        && sess.peers.get(&cid).is_some_and(|p| {
+                            matches!(
+                                p.status,
+                                PeerConnStatus::Connected | PeerConnStatus::MeshRelayed
+                            )
+                        })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if !forward_children.is_empty() {
+        sess.stream_audio_relay_seq = sess.stream_audio_relay_seq.wrapping_add(1);
+        let fwd_hdr = P2pHeader {
+            msg_type: P2pMsgType::StreamAudioRelayOpus,
+            room_prefix: sess.room_prefix,
+            sender_peer_id: sess.local_peer_id,
+            seq_num: sess.stream_audio_relay_seq,
+        };
+        let fwd_payload = P2pPayload::StreamAudioRelayOpus {
+            origin_peer_id,
+            origin_seq_num,
+            opus_data: opus_data.clone(),
+        };
+        if sess
+            .cipher
+            .seal_packet(&fwd_hdr, &fwd_payload, io.seal_buf)
+            .is_ok()
+        {
+            for child_id in forward_children {
+                send_sealed_to_peer(
+                    socket,
+                    sess,
+                    child_id,
+                    P2pMsgType::StreamAudioRelayOpus,
+                    io.seal_buf,
+                    io.relay_buf,
+                )
+                .await;
+            }
+        }
+    }
+
+    if sess.watched_peer_id == Some(origin_peer_id) {
+        #[cfg(test)]
+        {
+            sess.stream_audio_rx_count = sess.stream_audio_rx_count.saturating_add(1);
+        }
+        io.audio_engine
+            .push_remote_stream_opus(origin_peer_id, origin_seq_num, &opus_data);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn init_session(
     rv_addr: SocketAddr,
@@ -4552,7 +5501,7 @@ async fn init_session(
 
     let mut transfer = SwarmChatManager::new();
     transfer.set_initial_local_avatar(pending_local_avatar);
-    transfer.set_room_persistence(invite.room_id, app_data_root_dir());
+    transfer.set_room_persistence_with_secret(invite.room_id, invite.secret, app_data_root_dir());
     transfer.load_room_from_disk(client_uuid, tr_tx).await;
     forward_transfer_events(tr_rx, evt_tx).await;
 
@@ -4567,16 +5516,26 @@ async fn init_session(
         local_peer_id: 0,
         lan_addrs,
         peers: HashMap::new(),
-        control_seq: 1,
-        video_seq: 1,
+        control_seq: squad_proto::random_session_seq_start(),
+        video_seq: squad_proto::random_session_seq_start(),
+        stream_audio_relay_seq: squad_proto::random_session_seq_start(),
         video_tx_queue: VideoTxQueue::default(),
         transfer,
         local_encoder_backend,
         local_stream_config: None,
         local_preview_enabled: false,
         stream_subscribers: HashSet::new(),
+        stream_subscriber_caps: HashMap::new(),
+        stream_relay_tree: StreamRelayTree::default(),
+        stream_relay_generation: 0,
+        auto_bitrate: None,
+        last_tx_drop_seen: 0,
+        local_can_be_stream_relay: local_can_be_stream_relay(),
         next_video_frame_id: Arc::new(AtomicU32::new(1)),
         watched_peer_id: None,
+        watched_relay_role: None,
+        last_watched_video_rx: Instant::now(),
+        last_direct_fallback_sent: Instant::now() - Duration::from_secs(5),
         watching_awaiting_idr: false,
         sent_decoder_error_to: None,
         video_reassembler: FrameReassembler::new(),
@@ -4598,6 +5557,7 @@ async fn init_session(
         last_advertised_direct_peers: Vec::new(),
         active_short_code: None,
         last_spake2_reply_times: Vec::new(),
+        short_code_fail_buckets: HashMap::new(),
         local_udp_port: bound_port,
         lan_room_password,
         lan_auth_buckets: HashMap::new(),
@@ -4938,13 +5898,47 @@ async fn try_host_spake2_reply(
     sess: &mut ActiveSession,
     code: u32,
     spake2_msg_a: &[u8],
+    src_ip: std::net::IpAddr,
     dest_addrs: &[SocketAddr],
 ) {
     let now = Instant::now();
+    if let Some(bucket) = sess.short_code_fail_buckets.get(&src_ip) {
+        if bucket.blocked_until.is_some_and(|until| now < until) {
+            return;
+        }
+    }
     let Some((active_code, expires_at)) = sess.active_short_code else {
         return;
     };
     if active_code != code || now >= expires_at {
+        if sess.short_code_fail_buckets.len() >= LAN_AUTH_MAX_BUCKETS
+            && !sess.short_code_fail_buckets.contains_key(&src_ip)
+        {
+            sess.short_code_fail_buckets.retain(|_, b| {
+                b.blocked_until.is_some_and(|u| now < u)
+                    || b.failures
+                        .iter()
+                        .any(|t| now.duration_since(*t) < LAN_AUTH_BLOCK_DURATION)
+            });
+        }
+        if sess.short_code_fail_buckets.len() < LAN_AUTH_MAX_BUCKETS
+            || sess.short_code_fail_buckets.contains_key(&src_ip)
+        {
+            let bucket = sess
+                .short_code_fail_buckets
+                .entry(src_ip)
+                .or_insert_with(|| ShortCodeHostFailBucket {
+                    failures: Vec::new(),
+                    blocked_until: None,
+                });
+            bucket
+                .failures
+                .retain(|t| now.duration_since(*t) < LAN_AUTH_BLOCK_DURATION);
+            bucket.failures.push(now);
+            if bucket.failures.len() >= LAN_AUTH_MAX_ATTEMPTS_PER_MIN {
+                bucket.blocked_until = Some(now + LAN_AUTH_BLOCK_DURATION);
+            }
+        }
         return;
     }
     sess.last_spake2_reply_times
@@ -5082,7 +6076,15 @@ async fn handle_global_signaling_packet(
                         dest_addrs.push(sa);
                     }
                 }
-                try_host_spake2_reply(socket, sess, *code, spake2_msg_a, &dest_addrs).await;
+                try_host_spake2_reply(
+                    socket,
+                    sess,
+                    *code,
+                    spake2_msg_a,
+                    joiner_public_addr.ip(),
+                    &dest_addrs,
+                )
+                .await;
             }
             true
         }
@@ -5494,14 +6496,24 @@ mod tests {
                 peers: HashMap::new(),
                 control_seq: 1,
                 video_seq: 1,
+                stream_audio_relay_seq: 1,
                 video_tx_queue: VideoTxQueue::default(),
                 transfer: SwarmChatManager::new(),
                 local_encoder_backend: "test".to_string(),
                 local_stream_config: None,
                 local_preview_enabled: false,
                 stream_subscribers: HashSet::new(),
+                stream_subscriber_caps: HashMap::new(),
+                stream_relay_tree: StreamRelayTree::default(),
+                stream_relay_generation: 0,
+                auto_bitrate: None,
+                last_tx_drop_seen: 0,
+                local_can_be_stream_relay: true,
                 next_video_frame_id: Arc::new(AtomicU32::new(1)),
                 watched_peer_id: None,
+                watched_relay_role: None,
+                last_watched_video_rx: now,
+                last_direct_fallback_sent: now - Duration::from_secs(5),
                 watching_awaiting_idr: false,
                 sent_decoder_error_to: None,
                 video_reassembler: FrameReassembler::new(),
@@ -5522,6 +6534,7 @@ mod tests {
                 last_advertised_direct_peers: Vec::new(),
                 active_short_code: None,
                 last_spake2_reply_times: Vec::new(),
+                short_code_fail_buckets: HashMap::new(),
                 local_udp_port: 0,
                 lan_room_password: None,
                 lan_auth_buckets: HashMap::new(),
@@ -5832,8 +6845,11 @@ mod tests {
             PeerConnStatus::Relayed
         );
         enforce_video_route_policy(
+            &sock_c,
             &mut sess_c,
             &degraded,
+            &mut seal_buf,
+            &mut relay_buf,
             &mut cap_c,
             &vtx_c,
             &slot_c,
@@ -7177,14 +8193,24 @@ mod tests {
                 peers: HashMap::new(),
                 control_seq: 1,
                 video_seq: 1,
+                stream_audio_relay_seq: 1,
                 video_tx_queue: VideoTxQueue::default(),
                 transfer: SwarmChatManager::new(),
                 local_encoder_backend: "test".to_string(),
                 local_stream_config: None,
                 local_preview_enabled: false,
                 stream_subscribers: HashSet::new(),
+                stream_subscriber_caps: HashMap::new(),
+                stream_relay_tree: StreamRelayTree::default(),
+                stream_relay_generation: 0,
+                auto_bitrate: None,
+                last_tx_drop_seen: 0,
+                local_can_be_stream_relay: true,
                 next_video_frame_id: Arc::new(AtomicU32::new(1)),
                 watched_peer_id: None,
+                watched_relay_role: None,
+                last_watched_video_rx: now,
+                last_direct_fallback_sent: now - Duration::from_secs(5),
                 watching_awaiting_idr: false,
                 sent_decoder_error_to: None,
                 video_reassembler: FrameReassembler::new(),
@@ -7205,6 +8231,7 @@ mod tests {
                 last_advertised_direct_peers: Vec::new(),
                 active_short_code: None,
                 last_spake2_reply_times: Vec::new(),
+                short_code_fail_buckets: HashMap::new(),
                 local_udp_port: 0,
                 lan_room_password: None,
                 lan_auth_buckets: HashMap::new(),
@@ -7372,7 +8399,7 @@ mod tests {
         let mut cap_b = None;
         let mut cap_c = None;
 
-        reconcile_capture_worker(&sess_a, &mut cap_a, &vtx_a, &slot_a, &vnot_a, false);
+        reconcile_capture_worker(&sess_a, &mut cap_a, &vtx_a, &slot_a, &vnot_a, None, false);
         // Wait for initial IDR for B and drain it so force_idr is cleared before C joins.
         let _ = tokio::time::timeout(Duration::from_secs(2), vrx_a.recv()).await;
         while vrx_a.try_recv().is_ok() {}
@@ -7838,5 +8865,468 @@ mod tests {
         aud_c.shutdown();
         let _ = rv_shutdown_tx.send(true);
         let _ = rv_task.await;
+    }
+
+    #[tokio::test]
+    async fn test_stream_relay_tree_forwarding_and_failover() {
+        use squad_video::{CaptureTarget, StreamFps, StreamResolution, BITRATE_AUTO};
+
+        let invite = InviteLink::generate();
+        let rv_addr: SocketAddr = "127.0.0.1:3478".parse().unwrap();
+
+        let sock_a = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock_b = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock_c = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock_d = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addrs = [
+            (
+                1u16,
+                sock_a.local_addr().unwrap(),
+                0xA1u8,
+                "StreamerA",
+                0u32,
+            ),
+            (2u16, sock_b.local_addr().unwrap(), 0xB2u8, "RelayB", 10u32),
+            (3u16, sock_c.local_addr().unwrap(), 0xC3u8, "RelayC", 15u32),
+            (4u16, sock_d.local_addr().unwrap(), 0xD4u8, "ViewerD", 35u32),
+        ];
+
+        let mk_sess = |local_pid: PeerId, uuid_b: u8, nick: &str| {
+            let now = Instant::now();
+            let mut peers = HashMap::new();
+            for &(pid, addr, ub, name, rtt) in &addrs {
+                if pid == local_pid {
+                    continue;
+                }
+                peers.insert(
+                    pid,
+                    RemotePeerState {
+                        record: PeerRecord {
+                            peer_id: pid,
+                            client_uuid: [ub; 16],
+                            public_addr: addr,
+                            lan_addrs: Vec::new(),
+                            nickname: name.to_string(),
+                        },
+                        pub_key: None,
+                        status: PeerConnStatus::Connected,
+                        active_addr: Some(addr),
+                        mesh_relay_peer: None,
+                        reported_direct_peers: HashSet::new(),
+                        reachability_updated_at: Some(now),
+                        punch_started_at: now,
+                        last_direct_probe: now,
+                        last_rx: now,
+                        rtt_ms: rtt,
+                        has_announced_once: true,
+                        stream_info: None,
+                        replay_control: squad_proto::ReplayWindow::new(),
+                        replay_voice: squad_proto::ReplayWindow::new(),
+                        replay_dtx: squad_proto::ReplayWindow::new(),
+                        replay_stream_audio: squad_proto::ReplayWindow::new(),
+                        replay_video: squad_proto::LargeReplayWindow::new(),
+                    },
+                );
+            }
+            ActiveSession {
+                rendezvous_addr: rv_addr,
+                invite: invite.clone(),
+                cipher: RoomCipher::from_secret(&invite.secret),
+                room_prefix: invite.room_prefix(),
+                local_uuid: [uuid_b; 16],
+                local_pub_key: [0u8; 32],
+                nickname: nick.to_string(),
+                local_peer_id: local_pid,
+                lan_addrs: Vec::new(),
+                peers,
+                control_seq: 1,
+                video_seq: 1,
+                stream_audio_relay_seq: 1,
+                video_tx_queue: VideoTxQueue::default(),
+                transfer: SwarmChatManager::new(),
+                local_encoder_backend: "test".to_string(),
+                local_stream_config: None,
+                local_preview_enabled: false,
+                stream_subscribers: HashSet::new(),
+                stream_subscriber_caps: HashMap::new(),
+                stream_relay_tree: StreamRelayTree::default(),
+                stream_relay_generation: 0,
+                auto_bitrate: None,
+                last_tx_drop_seen: 0,
+                local_can_be_stream_relay: true,
+                next_video_frame_id: Arc::new(AtomicU32::new(1)),
+                watched_peer_id: None,
+                watched_relay_role: None,
+                last_watched_video_rx: now,
+                last_direct_fallback_sent: now - Duration::from_secs(5),
+                watching_awaiting_idr: false,
+                sent_decoder_error_to: None,
+                video_reassembler: FrameReassembler::new(),
+                hevc_decode_supported: false,
+                last_pli_sent: now - Duration::from_secs(5),
+                last_stream_announce_at: now - Duration::from_secs(5),
+                stream_stop_announce_remaining: 0,
+                last_watch_retry_sent: now - Duration::from_secs(5),
+                last_pli_handled: now - Duration::from_secs(5),
+                stream_audio_rx_count: 0,
+                is_lan_room: false,
+                lan_room_name: String::new(),
+                embedded_rv: None,
+                last_rv_rx: now,
+                migrating_until: None,
+                migration_claimed_at: None,
+                last_mesh_reachability_sent: now - MESH_REACHABILITY_INTERVAL,
+                last_advertised_direct_peers: Vec::new(),
+                active_short_code: None,
+                last_spake2_reply_times: Vec::new(),
+                short_code_fail_buckets: HashMap::new(),
+                local_udp_port: 0,
+                lan_room_password: None,
+                lan_auth_buckets: HashMap::new(),
+                lan_auth_global_times: Vec::new(),
+            }
+        };
+
+        let mut sess_a = mk_sess(1, 0xA1, "StreamerA");
+        let mut sess_b = mk_sess(2, 0xB2, "RelayB");
+        let mut sess_c = mk_sess(3, 0xC3, "RelayC");
+        let mut sess_d = mk_sess(4, 0xD4, "ViewerD");
+
+        sess_a.local_stream_config = Some(StreamConfig {
+            target: CaptureTarget::Monitor {
+                id: 1,
+                name: "Test".to_string(),
+                width: 1920,
+                height: 1080,
+                is_primary: true,
+            },
+            resolution: StreamResolution::R1080p,
+            fps: StreamFps::Fps60,
+            bitrate_bps: BITRATE_AUTO,
+            codec: VideoCodec::H264,
+            share_audio: true,
+        });
+        sess_b.watched_peer_id = Some(1);
+        sess_c.watched_peer_id = Some(1);
+        sess_d.watched_peer_id = Some(1);
+
+        let mk_ctx_parts = || {
+            let (out_tx, _out_rx) = mpsc::channel(16);
+            let aud =
+                AudioEngineHandle::start(squad_dsp::AudioEngineConfig::default(), out_tx).unwrap();
+            let (tr_tx, _) = mpsc::channel(32);
+            let (raw_evt, _evt_rx) = mpsc::channel(64);
+            let evt = NotifyingEventTx {
+                tx: raw_evt,
+                notify: Arc::new(Notify::new()),
+            };
+            let (vtx, _) = mpsc::channel(4);
+            let slot = Arc::new(Mutex::new(None));
+            let vnot = Arc::new(Notify::new());
+            let (dtx, drx) = std::sync::mpsc::sync_channel(8);
+            let dec = VideoDecodeHandle {
+                tx: dtx,
+                generation: Arc::new(AtomicU64::new(0)),
+                shrink_pending: Arc::new(AtomicBool::new(false)),
+            };
+            (aud, tr_tx, evt, vtx, slot, vnot, dec, drx)
+        };
+
+        let (aud_a, tr_a, evt_a, vtx_a, slot_a, vnot_a, dec_a, _drx_a) = mk_ctx_parts();
+        let (aud_b, tr_b, evt_b, vtx_b, slot_b, vnot_b, dec_b, drx_b) = mk_ctx_parts();
+        let (aud_c, tr_c, evt_c, vtx_c, slot_c, vnot_c, dec_c, _drx_c) = mk_ctx_parts();
+        let (aud_d, tr_d, evt_d, vtx_d, slot_d, vnot_d, dec_d, drx_d) = mk_ctx_parts();
+        let mut cap_a: Option<CaptureWorkerHandle> = None;
+        let mut cap_b: Option<CaptureWorkerHandle> = None;
+        let mut cap_c: Option<CaptureWorkerHandle> = None;
+        let mut cap_d: Option<CaptureWorkerHandle> = None;
+
+        let mut sb = Vec::new();
+        let mut rb = Vec::new();
+
+        // Viewers B, C, D advertise relay caps and subscribe to A.
+        for (sock, sess) in [
+            (&sock_b, &mut sess_b),
+            (&sock_c, &mut sess_c),
+            (&sock_d, &mut sess_d),
+        ] {
+            send_stream_relay_caps(sock, sess, &mut sb, &mut rb, 1, false).await;
+            send_stream_subscribe(sock, sess, &mut sb, &mut rb, 1, true).await;
+        }
+
+        // A processes all 6 subscribe/caps packets -> builds balanced relay tree (direct: B, C; relayed: D via B).
+        let mut buf = vec![0u8; MAX_RELAY_UDP_PAYLOAD + 64];
+        while let Ok(Ok((len, src))) =
+            tokio::time::timeout(Duration::from_millis(40), sock_a.recv_from(&mut buf)).await
+        {
+            let mut sb2 = Vec::new();
+            let mut rb2 = Vec::new();
+            let mut ctx_a = MeshRxCtx {
+                socket: &sock_a,
+                audio_engine: &aud_a,
+                seal_buf: &mut sb2,
+                relay_buf: &mut rb2,
+                tr_tx: &tr_a,
+                evt_tx: &evt_a,
+                capture_worker: &mut cap_a,
+                video_out_tx: &vtx_a,
+                video_frame_slot: &slot_a,
+                video_notify: &vnot_a,
+                decode_handle: &dec_a,
+                lan_tx_sock: None,
+            };
+            handle_p2p_rx(
+                &sock_a,
+                &mut buf[..len],
+                src,
+                None,
+                None,
+                &mut sess_a,
+                &mut ctx_a,
+            )
+            .await;
+        }
+
+        assert_eq!(sess_a.stream_relay_tree.direct_viewers, 2);
+        assert_eq!(sess_a.stream_relay_tree.relayed_viewers, 1);
+        assert_eq!(sess_a.stream_relay_tree.direct_children, vec![2, 3]);
+        assert_eq!(sess_a.stream_relay_tree.parent_for(4), Some(2));
+        assert_eq!(sess_a.stream_relay_tree.children_for(2), &[4]);
+
+        // B, C, D receive their StreamRelayAssign packets from A.
+        for (sock, sess, aud, tr, evt, cap, vtx, slot, vnot, dec) in [
+            (
+                &sock_b,
+                &mut sess_b,
+                &aud_b,
+                &tr_b,
+                &evt_b,
+                &mut cap_b,
+                &vtx_b,
+                &slot_b,
+                &vnot_b,
+                &dec_b,
+            ),
+            (
+                &sock_c,
+                &mut sess_c,
+                &aud_c,
+                &tr_c,
+                &evt_c,
+                &mut cap_c,
+                &vtx_c,
+                &slot_c,
+                &vnot_c,
+                &dec_c,
+            ),
+            (
+                &sock_d,
+                &mut sess_d,
+                &aud_d,
+                &tr_d,
+                &evt_d,
+                &mut cap_d,
+                &vtx_d,
+                &slot_d,
+                &vnot_d,
+                &dec_d,
+            ),
+        ] {
+            while let Ok(Ok((len, src))) =
+                tokio::time::timeout(Duration::from_millis(40), sock.recv_from(&mut buf)).await
+            {
+                let mut sb2 = Vec::new();
+                let mut rb2 = Vec::new();
+                let mut ctx = MeshRxCtx {
+                    socket: sock,
+                    audio_engine: aud,
+                    seal_buf: &mut sb2,
+                    relay_buf: &mut rb2,
+                    tr_tx: tr,
+                    evt_tx: evt,
+                    capture_worker: cap,
+                    video_out_tx: vtx,
+                    video_frame_slot: slot,
+                    video_notify: vnot,
+                    decode_handle: dec,
+                    lan_tx_sock: None,
+                };
+                handle_p2p_rx(sock, &mut buf[..len], src, None, None, sess, &mut ctx).await;
+            }
+        }
+        assert_eq!(
+            sess_b
+                .watched_relay_role
+                .as_ref()
+                .map(|r| r.children.clone()),
+            Some(vec![4])
+        );
+        assert_eq!(
+            sess_d.watched_relay_role.as_ref().map(|r| r.parent_peer_id),
+            Some(2)
+        );
+
+        // Streamer A enqueues an IDR frame and sends a burst + stream audio -> must send ONLY to B & C, NOT D!
+        let frags = fragment_frame(1, true, &[0x00, 0x00, 0x00, 0x01, 0x65, 0xAA, 0xBB, 0xCC]);
+        sess_a.video_tx_queue.load(frags);
+        flush_video_tx_burst(&sock_a, &mut sess_a, &mut sb, &mut rb).await;
+
+        let aud_hdr = P2pHeader {
+            msg_type: P2pMsgType::StreamAudioOpus,
+            room_prefix: sess_a.room_prefix,
+            sender_peer_id: 1,
+            seq_num: 77,
+        };
+        let aud_payload = P2pPayload::StreamAudioOpus {
+            opus_data: vec![0x42; 32],
+        };
+        sess_a
+            .cipher
+            .seal_packet(&aud_hdr, &aud_payload, &mut sb)
+            .unwrap();
+        for target in active_direct_video_targets(&sess_a) {
+            send_sealed_to_peer(
+                &sock_a,
+                &sess_a,
+                target,
+                P2pMsgType::StreamAudioOpus,
+                &sb,
+                &mut rb,
+            )
+            .await;
+        }
+
+        // Verify D got ZERO packets directly from Streamer A before Relay B forwards!
+        assert!(
+            sock_d.try_recv_from(&mut buf).is_err(),
+            "Streamer A must NOT unicast video/audio directly to relayed viewer D"
+        );
+
+        // Relay B receives A's VideoFrameFrag + StreamAudioOpus, decodes locally AND forwards to D!
+        while let Ok(Ok((len, src))) =
+            tokio::time::timeout(Duration::from_millis(40), sock_b.recv_from(&mut buf)).await
+        {
+            let mut sb2 = Vec::new();
+            let mut rb2 = Vec::new();
+            let mut ctx_b = MeshRxCtx {
+                socket: &sock_b,
+                audio_engine: &aud_b,
+                seal_buf: &mut sb2,
+                relay_buf: &mut rb2,
+                tr_tx: &tr_b,
+                evt_tx: &evt_b,
+                capture_worker: &mut cap_b,
+                video_out_tx: &vtx_b,
+                video_frame_slot: &slot_b,
+                video_notify: &vnot_b,
+                decode_handle: &dec_b,
+                lan_tx_sock: None,
+            };
+            handle_p2p_rx(
+                &sock_b,
+                &mut buf[..len],
+                src,
+                None,
+                None,
+                &mut sess_b,
+                &mut ctx_b,
+            )
+            .await;
+        }
+        assert!(matches!(
+            drx_b.try_recv(),
+            Ok(DecodeJob::Frame {
+                streamer_peer_id: 1,
+                ..
+            })
+        ));
+        assert_eq!(sess_b.stream_audio_rx_count, 1);
+
+        // Viewer D receives forwarded VideoRelayFrag + StreamAudioRelayOpus from Relay B!
+        let mut from_b_count = 0usize;
+        while let Ok(Ok((len, src))) =
+            tokio::time::timeout(Duration::from_millis(40), sock_d.recv_from(&mut buf)).await
+        {
+            assert_eq!(src, sock_b.local_addr().unwrap());
+            from_b_count += 1;
+            let mut sb2 = Vec::new();
+            let mut rb2 = Vec::new();
+            let mut ctx_d = MeshRxCtx {
+                socket: &sock_d,
+                audio_engine: &aud_d,
+                seal_buf: &mut sb2,
+                relay_buf: &mut rb2,
+                tr_tx: &tr_d,
+                evt_tx: &evt_d,
+                capture_worker: &mut cap_d,
+                video_out_tx: &vtx_d,
+                video_frame_slot: &slot_d,
+                video_notify: &vnot_d,
+                decode_handle: &dec_d,
+                lan_tx_sock: None,
+            };
+            handle_p2p_rx(
+                &sock_d,
+                &mut buf[..len],
+                src,
+                None,
+                None,
+                &mut sess_d,
+                &mut ctx_d,
+            )
+            .await;
+        }
+        assert!(from_b_count >= 2);
+        assert!(matches!(
+            drx_d.try_recv(),
+            Ok(DecodeJob::Frame {
+                streamer_peer_id: 1,
+                ..
+            })
+        ));
+        assert_eq!(sess_d.stream_audio_rx_count, 1);
+
+        // Failover: Relay B unsubscribes -> A recomputes tree, promotes D to direct child!
+        send_stream_subscribe(&sock_b, &mut sess_b, &mut sb, &mut rb, 1, false).await;
+        while let Ok(Ok((len, src))) =
+            tokio::time::timeout(Duration::from_millis(40), sock_a.recv_from(&mut buf)).await
+        {
+            let mut sb2 = Vec::new();
+            let mut rb2 = Vec::new();
+            let mut ctx_a = MeshRxCtx {
+                socket: &sock_a,
+                audio_engine: &aud_a,
+                seal_buf: &mut sb2,
+                relay_buf: &mut rb2,
+                tr_tx: &tr_a,
+                evt_tx: &evt_a,
+                capture_worker: &mut cap_a,
+                video_out_tx: &vtx_a,
+                video_frame_slot: &slot_a,
+                video_notify: &vnot_a,
+                decode_handle: &dec_a,
+                lan_tx_sock: None,
+            };
+            handle_p2p_rx(
+                &sock_a,
+                &mut buf[..len],
+                src,
+                None,
+                None,
+                &mut sess_a,
+                &mut ctx_a,
+            )
+            .await;
+        }
+        assert_eq!(sess_a.stream_relay_tree.direct_viewers, 2);
+        assert_eq!(sess_a.stream_relay_tree.relayed_viewers, 0);
+        assert!(sess_a.stream_relay_tree.direct_children.contains(&3));
+        assert!(sess_a.stream_relay_tree.direct_children.contains(&4));
+
+        stop_capture_worker(&mut cap_a);
+        aud_a.shutdown();
+        aud_b.shutdown();
+        aud_c.shutdown();
+        aud_d.shutdown();
     }
 }

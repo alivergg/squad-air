@@ -22,6 +22,9 @@ pub const MAX_STREAM_ERROR_BYTES: usize = 64;
 pub const MAX_VIDEO_FRAG_BYTES: usize = 1100;
 pub const VIDEO_FLAG_KEYFRAME: u8 = 0x01;
 pub const VIDEO_FLAG_XOR_FEC: u8 = 0x02;
+pub const STREAM_RELAY_FLAG_SUPPORTED: u8 = 0x01;
+pub const STREAM_RELAY_FLAG_CAN_RELAY: u8 = 0x02;
+pub const STREAM_RELAY_FLAG_PREFER_DIRECT: u8 = 0x04;
 pub const OPCODE_RELAY: u8 = 0x05;
 pub const RELAY_HEADER_LEN: usize = 22;
 pub const MAX_RELAY_UDP_PAYLOAD: usize = MAX_UDP_PAYLOAD + RELAY_HEADER_LEN;
@@ -716,6 +719,10 @@ pub enum P2pMsgType {
     VideoFrameFrag = 0x53,
     StreamDecoderError = 0x54,
     StreamAudioOpus = 0x55,
+    StreamRelayCaps = 0x56,
+    StreamRelayAssign = 0x57,
+    VideoRelayFrag = 0x58,
+    StreamAudioRelayOpus = 0x59,
 }
 
 impl P2pMsgType {
@@ -745,6 +752,10 @@ impl P2pMsgType {
             0x53 => Ok(Self::VideoFrameFrag),
             0x54 => Ok(Self::StreamDecoderError),
             0x55 => Ok(Self::StreamAudioOpus),
+            0x56 => Ok(Self::StreamRelayCaps),
+            0x57 => Ok(Self::StreamRelayAssign),
+            0x58 => Ok(Self::VideoRelayFrag),
+            0x59 => Ok(Self::StreamAudioRelayOpus),
             other => Err(ProtoError::UnknownOpcode(other)),
         }
     }
@@ -765,6 +776,10 @@ impl P2pMsgType {
                 | Self::VideoFrameFrag
                 | Self::StreamDecoderError
                 | Self::StreamAudioOpus
+                | Self::StreamRelayCaps
+                | Self::StreamRelayAssign
+                | Self::VideoRelayFrag
+                | Self::StreamAudioRelayOpus
         )
     }
 }
@@ -922,6 +937,29 @@ pub enum P2pPayload {
     StreamAudioOpus {
         opus_data: Vec<u8>,
     },
+    StreamRelayCaps {
+        origin_peer_id: PeerId,
+        flags: u8,
+    },
+    StreamRelayAssign {
+        origin_peer_id: PeerId,
+        generation: u32,
+        parent_peer_id: PeerId,
+        children: Vec<PeerId>,
+    },
+    VideoRelayFrag {
+        origin_peer_id: PeerId,
+        frame_id: u32,
+        frag_idx: u16,
+        frag_count: u16,
+        flags: u8,
+        data: Vec<u8>,
+    },
+    StreamAudioRelayOpus {
+        origin_peer_id: PeerId,
+        origin_seq_num: u64,
+        opus_data: Vec<u8>,
+    },
 }
 
 impl P2pPayload {
@@ -951,6 +989,10 @@ impl P2pPayload {
             P2pPayload::VideoFrameFrag { .. } => P2pMsgType::VideoFrameFrag,
             P2pPayload::StreamDecoderError { .. } => P2pMsgType::StreamDecoderError,
             P2pPayload::StreamAudioOpus { .. } => P2pMsgType::StreamAudioOpus,
+            P2pPayload::StreamRelayCaps { .. } => P2pMsgType::StreamRelayCaps,
+            P2pPayload::StreamRelayAssign { .. } => P2pMsgType::StreamRelayAssign,
+            P2pPayload::VideoRelayFrag { .. } => P2pMsgType::VideoRelayFrag,
+            P2pPayload::StreamAudioRelayOpus { .. } => P2pMsgType::StreamAudioRelayOpus,
         }
     }
 
@@ -1146,6 +1188,60 @@ impl P2pPayload {
                 if opus_data.len() > 1024 {
                     return Err(ProtoError::PacketTooLarge(opus_data.len()));
                 }
+                out.extend_from_slice(&(opus_data.len() as u16).to_be_bytes());
+                out.extend_from_slice(opus_data);
+            }
+            P2pPayload::StreamRelayCaps {
+                origin_peer_id,
+                flags,
+            } => {
+                out.extend_from_slice(&origin_peer_id.to_be_bytes());
+                out.push(*flags);
+            }
+            P2pPayload::StreamRelayAssign {
+                origin_peer_id,
+                generation,
+                parent_peer_id,
+                children,
+            } => {
+                let count = children.len().min(MAX_ROOM_PEERS);
+                out.extend_from_slice(&origin_peer_id.to_be_bytes());
+                out.extend_from_slice(&generation.to_be_bytes());
+                out.extend_from_slice(&parent_peer_id.to_be_bytes());
+                out.push(count as u8);
+                for pid in children.iter().take(count) {
+                    out.extend_from_slice(&pid.to_be_bytes());
+                }
+            }
+            P2pPayload::VideoRelayFrag {
+                origin_peer_id,
+                frame_id,
+                frag_idx,
+                frag_count,
+                flags,
+                data,
+            } => {
+                if data.len() > MAX_VIDEO_FRAG_BYTES {
+                    return Err(ProtoError::PacketTooLarge(data.len()));
+                }
+                out.extend_from_slice(&origin_peer_id.to_be_bytes());
+                out.extend_from_slice(&frame_id.to_be_bytes());
+                out.extend_from_slice(&frag_idx.to_be_bytes());
+                out.extend_from_slice(&frag_count.to_be_bytes());
+                out.push(*flags);
+                out.extend_from_slice(&(data.len() as u16).to_be_bytes());
+                out.extend_from_slice(data);
+            }
+            P2pPayload::StreamAudioRelayOpus {
+                origin_peer_id,
+                origin_seq_num,
+                opus_data,
+            } => {
+                if opus_data.len() > 1024 {
+                    return Err(ProtoError::PacketTooLarge(opus_data.len()));
+                }
+                out.extend_from_slice(&origin_peer_id.to_be_bytes());
+                out.extend_from_slice(&origin_seq_num.to_be_bytes());
                 out.extend_from_slice(&(opus_data.len() as u16).to_be_bytes());
                 out.extend_from_slice(opus_data);
             }
@@ -1439,6 +1535,73 @@ impl P2pPayload {
                 need_bytes(body, 2, len)?;
                 Ok(P2pPayload::StreamAudioOpus {
                     opus_data: body[2..2 + len].to_vec(),
+                })
+            }
+            P2pMsgType::StreamRelayCaps => {
+                need_bytes(body, 0, 3)?;
+                let origin_peer_id = u16::from_be_bytes([body[0], body[1]]);
+                let flags = body[2];
+                Ok(P2pPayload::StreamRelayCaps {
+                    origin_peer_id,
+                    flags,
+                })
+            }
+            P2pMsgType::StreamRelayAssign => {
+                need_bytes(body, 0, 9)?;
+                let origin_peer_id = u16::from_be_bytes([body[0], body[1]]);
+                let generation = u32::from_be_bytes(body[2..6].try_into().unwrap());
+                let parent_peer_id = u16::from_be_bytes([body[6], body[7]]);
+                let count = body[8] as usize;
+                if count > MAX_ROOM_PEERS {
+                    return Err(ProtoError::InvalidHeader);
+                }
+                need_bytes(body, 9, count * 2)?;
+                let mut children = Vec::with_capacity(count);
+                for i in 0..count {
+                    let off = 9 + i * 2;
+                    children.push(u16::from_be_bytes([body[off], body[off + 1]]));
+                }
+                Ok(P2pPayload::StreamRelayAssign {
+                    origin_peer_id,
+                    generation,
+                    parent_peer_id,
+                    children,
+                })
+            }
+            P2pMsgType::VideoRelayFrag => {
+                need_bytes(body, 0, 13)?;
+                let origin_peer_id = u16::from_be_bytes([body[0], body[1]]);
+                let frame_id = u32::from_be_bytes(body[2..6].try_into().unwrap());
+                let frag_idx = u16::from_be_bytes(body[6..8].try_into().unwrap());
+                let frag_count = u16::from_be_bytes(body[8..10].try_into().unwrap());
+                let flags = body[10];
+                let data_len = u16::from_be_bytes([body[11], body[12]]) as usize;
+                if data_len > MAX_VIDEO_FRAG_BYTES {
+                    return Err(ProtoError::PacketTooLarge(data_len));
+                }
+                need_bytes(body, 13, data_len)?;
+                Ok(P2pPayload::VideoRelayFrag {
+                    origin_peer_id,
+                    frame_id,
+                    frag_idx,
+                    frag_count,
+                    flags,
+                    data: body[13..13 + data_len].to_vec(),
+                })
+            }
+            P2pMsgType::StreamAudioRelayOpus => {
+                need_bytes(body, 0, 12)?;
+                let origin_peer_id = u16::from_be_bytes([body[0], body[1]]);
+                let origin_seq_num = u64::from_be_bytes(body[2..10].try_into().unwrap());
+                let len = u16::from_be_bytes([body[10], body[11]]) as usize;
+                if len > 1024 {
+                    return Err(ProtoError::PacketTooLarge(len));
+                }
+                need_bytes(body, 12, len)?;
+                Ok(P2pPayload::StreamAudioRelayOpus {
+                    origin_peer_id,
+                    origin_seq_num,
+                    opus_data: body[12..12 + len].to_vec(),
                 })
             }
         }
@@ -2080,5 +2243,78 @@ mod tests {
             Spake2Packet::decode(&lan_reply_rl_bytes).unwrap(),
             lan_reply_rl
         );
+    }
+
+    #[test]
+    fn test_stream_relay_packets_roundtrip_bounds_and_server_policy() {
+        use crate::crypto::RoomCipher;
+
+        let cipher = RoomCipher::from_secret(&[0x61; 32]);
+        let room_prefix = [0x91, 0x82, 0x73, 0x64];
+
+        let payloads = vec![
+            P2pPayload::StreamRelayCaps {
+                origin_peer_id: 1,
+                flags: STREAM_RELAY_FLAG_SUPPORTED | STREAM_RELAY_FLAG_CAN_RELAY,
+            },
+            P2pPayload::StreamRelayAssign {
+                origin_peer_id: 1,
+                generation: 7,
+                parent_peer_id: 2,
+                children: vec![4, 5],
+            },
+            P2pPayload::VideoRelayFrag {
+                origin_peer_id: 1,
+                frame_id: 1024,
+                frag_idx: 3,
+                frag_count: 20,
+                flags: VIDEO_FLAG_KEYFRAME | VIDEO_FLAG_XOR_FEC,
+                data: vec![0xCD; MAX_VIDEO_FRAG_BYTES],
+            },
+            P2pPayload::StreamAudioRelayOpus {
+                origin_peer_id: 1,
+                origin_seq_num: 9_876_543,
+                opus_data: vec![0x3E; 160],
+            },
+        ];
+
+        for (idx, payload) in payloads.into_iter().enumerate() {
+            let msg_type = payload.msg_type();
+            assert!(!msg_type.is_server_relay_allowed());
+
+            let hdr = P2pHeader {
+                msg_type,
+                room_prefix,
+                sender_peer_id: 2,
+                seq_num: (idx as u64) + 1,
+            };
+            let mut sealed = Vec::with_capacity(MAX_UDP_PAYLOAD);
+            cipher.seal_packet(&hdr, &payload, &mut sealed).unwrap();
+            assert!(sealed.len() <= MAX_UDP_PAYLOAD);
+
+            let (dec_hdr, dec_payload) = cipher.open_packet(&mut sealed).unwrap();
+            assert_eq!(dec_hdr, hdr);
+            assert_eq!(dec_payload, payload);
+        }
+
+        // Unknown opcodes must still fail cleanly with UnknownOpcode.
+        assert!(matches!(
+            P2pMsgType::from_u8(0x5F),
+            Err(ProtoError::UnknownOpcode(0x5F))
+        ));
+
+        // Oversized child count in StreamRelayAssign rejected.
+        let mut bad_assign = vec![0u8; 9 + (MAX_ROOM_PEERS + 1) * 2];
+        bad_assign[8] = (MAX_ROOM_PEERS + 1) as u8;
+        assert!(matches!(
+            P2pPayload::decode_body(P2pMsgType::StreamRelayAssign, &bad_assign),
+            Err(ProtoError::InvalidHeader)
+        ));
+
+        // Truncated VideoRelayFrag rejected.
+        assert!(matches!(
+            P2pPayload::decode_body(P2pMsgType::VideoRelayFrag, &[0u8; 8]),
+            Err(ProtoError::PacketTooShort { .. })
+        ));
     }
 }

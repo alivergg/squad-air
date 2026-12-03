@@ -60,7 +60,7 @@ use iced::{
     keyboard, mouse, stream,
     widget::{
         button, column, container, horizontal_space, image as iced_image, row, scrollable, stack,
-        text, tooltip::Position,
+        text, text_editor, tooltip::Position,
     },
     Background, Border, Color, ContentFit, Element, Length, Point, Size, Subscription, Task, Theme,
 };
@@ -71,8 +71,8 @@ use squad_dsp::{
 };
 use squad_proto::{ClientUuid, InviteLink, PeerId, INLINE_IMAGE_MAX_BYTES};
 use squad_video::{
-    enumerate_capture_targets, request_screen_capture_permission, CaptureTarget, StreamConfig,
-    StreamFps, StreamResolution, VideoCodec,
+    enumerate_capture_targets, request_screen_capture_permission, CaptureTarget, StreamBitrateMode,
+    StreamConfig, StreamFps, StreamResolution, VideoCodec,
 };
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -171,6 +171,8 @@ pub enum Message {
     },
     ClipboardProcessed(Option<ClipboardPayload>),
     CopyChatText(u64, String),
+    ChatEditorAction((ClientUuid, u64), text_editor::Action),
+    ChatEditorSelectAll((ClientUuid, u64)),
     OpenChatLink(String),
     CopyChatLink(String),
     CopyImageToClipboard([u8; 16]),
@@ -197,7 +199,7 @@ pub enum Message {
     SelectCaptureTarget(usize),
     SetShareResolution(StreamResolution),
     SetShareFps(StreamFps),
-    SetShareBitrate(u32),
+    SetShareBitrate(StreamBitrateMode),
     SetShareCodec(VideoCodec),
     ToggleShareAudio,
     StartScreenShare,
@@ -388,6 +390,8 @@ pub struct SquadApp {
     pub local_peer_id: PeerId,
     pub peers: Vec<PeerUiSnapshot>,
     pub chat_messages: Vec<ChatItemUi>,
+    pub chat_text_editors: HashMap<(ClientUuid, u64), text_editor::Content>,
+    pub focused_chat_editor: Option<(ClientUuid, u64)>,
     pub image_handles: HashMap<[u8; 16], iced_image::Handle>,
     pub inline_image_bytes: HashMap<[u8; 16], (String, Vec<u8>)>,
     pub copy_flash: CopyFlashState,
@@ -403,7 +407,7 @@ pub struct SquadApp {
     pub selected_capture_target_idx: usize,
     pub share_resolution: StreamResolution,
     pub share_fps: StreamFps,
-    pub share_bitrate_bps: u32,
+    pub share_bitrate_mode: StreamBitrateMode,
     pub share_codec: VideoCodec,
     pub share_audio: bool,
     pub is_local_sharing: bool,
@@ -588,6 +592,7 @@ impl SquadApp {
 
         let rendezvous_custom_mode =
             matching_rendezvous_preset(&config_mut.rendezvous_server).is_none();
+        let initial_share_bitrate_mode = config_mut.share_bitrate_mode();
 
         let app = Self {
             config: config_mut,
@@ -605,6 +610,8 @@ impl SquadApp {
             local_peer_id: 0,
             peers: Vec::new(),
             chat_messages: Vec::new(),
+            chat_text_editors: HashMap::new(),
+            focused_chat_editor: None,
             image_handles: HashMap::new(),
             inline_image_bytes: HashMap::new(),
             copy_flash: CopyFlashState::default(),
@@ -621,7 +628,7 @@ impl SquadApp {
             selected_capture_target_idx: 0,
             share_resolution: StreamResolution::R1080p,
             share_fps: StreamFps::Fps60,
-            share_bitrate_bps: 8_000_000,
+            share_bitrate_mode: initial_share_bitrate_mode,
             share_codec: VideoCodec::H264,
             share_audio: true,
             is_local_sharing: false,
@@ -873,6 +880,8 @@ impl SquadApp {
                         MeshEvent::LeftRoom => {
                             self.peers.clear();
                             self.chat_messages.clear();
+                            self.chat_text_editors.clear();
+                            self.focused_chat_editor = None;
                             self.image_handles.clear();
                             self.inline_image_bytes.clear();
                             self.copy_flash.clear_room_flashes();
@@ -947,6 +956,12 @@ impl SquadApp {
                                     && existing.msg_id == item.msg_id
                             });
                             if !already {
+                                if let ChatContentUi::Text(ref body_text) = item.content {
+                                    self.chat_text_editors.insert(
+                                        (item.sender_uuid, item.msg_id),
+                                        text_editor::Content::with_text(body_text),
+                                    );
+                                }
                                 self.chat_messages.push(item);
                                 self.chat_messages
                                     .sort_by_key(|m| (m.timestamp_ms, m.msg_id));
@@ -954,6 +969,8 @@ impl SquadApp {
                                     let drop_n = self.chat_messages.len() - 30;
                                     let mut dropped_blobs = Vec::new();
                                     for dropped in self.chat_messages.drain(0..drop_n) {
+                                        self.chat_text_editors
+                                            .remove(&(dropped.sender_uuid, dropped.msg_id));
                                         if let ChatContentUi::InlineImage { blob_id, .. } =
                                             dropped.content
                                         {
@@ -1236,6 +1253,8 @@ impl SquadApp {
                 let _ = self.mesh_tx.try_send(MeshCommand::LeaveRoom);
                 self.peers.clear();
                 self.chat_messages.clear();
+                self.chat_text_editors.clear();
+                self.focused_chat_editor = None;
                 self.image_handles.clear();
                 self.inline_image_bytes.clear();
                 self.copy_flash.clear_room_flashes();
@@ -1541,6 +1560,7 @@ impl SquadApp {
                 Task::none()
             }
             Message::ChatInputChanged(val) => {
+                self.focused_chat_editor = None;
                 self.chat_input = val;
                 Task::none()
             }
@@ -1639,6 +1659,39 @@ impl SquadApp {
                 self.copy_flash
                     .mark_chat_msg_at(msg_id, std::time::Instant::now());
                 Task::batch([clipboard::write(text), schedule_copy_flash_tasks()])
+            }
+            Message::ChatEditorAction(key, action) => {
+                if !action.is_edit() {
+                    let is_scroll = matches!(action, text_editor::Action::Scroll { .. });
+                    if !is_scroll {
+                        if let Some(prev) = self.focused_chat_editor.filter(|p| *p != key) {
+                            if let Some(prev_editor) = self.chat_text_editors.get_mut(&prev) {
+                                prev_editor.perform(text_editor::Action::Move(
+                                    text_editor::Motion::DocumentStart,
+                                ));
+                            }
+                        }
+                        self.focused_chat_editor = Some(key);
+                    }
+                    if let Some(editor) = self.chat_text_editors.get_mut(&key) {
+                        editor.perform(action);
+                    }
+                }
+                Task::none()
+            }
+            Message::ChatEditorSelectAll(key) => {
+                if let Some(prev) = self.focused_chat_editor.filter(|p| *p != key) {
+                    if let Some(prev_editor) = self.chat_text_editors.get_mut(&prev) {
+                        prev_editor.perform(text_editor::Action::Move(
+                            text_editor::Motion::DocumentStart,
+                        ));
+                    }
+                }
+                self.focused_chat_editor = Some(key);
+                if let Some(editor) = self.chat_text_editors.get_mut(&key) {
+                    editor.perform(text_editor::Action::SelectAll);
+                }
+                Task::none()
             }
             Message::OpenChatLink(url) => self.handle_activation_uri(&url),
             Message::CopyChatLink(url) => clipboard::write(url),
@@ -1786,8 +1839,10 @@ impl SquadApp {
                 self.share_fps = fps;
                 Task::none()
             }
-            Message::SetShareBitrate(bps) => {
-                self.share_bitrate_bps = bps;
+            Message::SetShareBitrate(mode) => {
+                self.share_bitrate_mode = mode;
+                self.config.set_share_bitrate_mode(mode);
+                let _ = self.config.save();
                 Task::none()
             }
             Message::SetShareCodec(codec) => {
@@ -1813,7 +1868,7 @@ impl SquadApp {
                         target,
                         resolution: self.share_resolution,
                         fps: self.share_fps,
-                        bitrate_bps: self.share_bitrate_bps,
+                        bitrate_bps: self.share_bitrate_mode.to_config_bps(),
                         codec: self.share_codec,
                         share_audio: self.share_audio,
                     };
@@ -1973,6 +2028,9 @@ impl SquadApp {
                     self.image_handles.shrink_to_fit();
                     self.inline_image_bytes.clear();
                     self.inline_image_bytes.shrink_to_fit();
+                    self.chat_text_editors.clear();
+                    self.chat_text_editors.shrink_to_fit();
+                    self.focused_chat_editor = None;
                     self.capture_targets.clear();
                     self.capture_targets.shrink_to_fit();
                     if self.overlay_window_id.is_none() {
@@ -2642,6 +2700,8 @@ impl SquadApp {
 
     fn prepare_for_room_entry(&mut self) {
         self.chat_messages.clear();
+        self.chat_text_editors.clear();
+        self.focused_chat_editor = None;
         self.image_handles.clear();
         self.inline_image_bytes.clear();
         self.copy_flash.clear_room_flashes();
@@ -2671,19 +2731,26 @@ impl SquadApp {
         self.ui_sync.in_tray.store(false, Ordering::Release);
         self.ui_sync.audio_ui_notify.notify_one();
         for item in &self.chat_messages {
-            if let ChatContentUi::InlineImage {
-                blob_id,
-                filename,
-                bytes: Some(raw),
-                ..
-            } = &item.content
-            {
-                self.image_handles
-                    .entry(*blob_id)
-                    .or_insert_with(|| iced_image::Handle::from_bytes(raw.clone()));
-                self.inline_image_bytes
-                    .entry(*blob_id)
-                    .or_insert_with(|| (filename.clone(), raw.clone()));
+            match &item.content {
+                ChatContentUi::Text(body_text) => {
+                    self.chat_text_editors
+                        .entry((item.sender_uuid, item.msg_id))
+                        .or_insert_with(|| text_editor::Content::with_text(body_text));
+                }
+                ChatContentUi::InlineImage {
+                    blob_id,
+                    filename,
+                    bytes: Some(raw),
+                    ..
+                } => {
+                    self.image_handles
+                        .entry(*blob_id)
+                        .or_insert_with(|| iced_image::Handle::from_bytes(raw.clone()));
+                    self.inline_image_bytes
+                        .entry(*blob_id)
+                        .or_insert_with(|| (filename.clone(), raw.clone()));
+                }
+                _ => {}
             }
         }
         if self.screen == Screen::Room {

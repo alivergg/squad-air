@@ -152,6 +152,13 @@
     <string name="update_banner_download">Download</string>
     <string name="update_banner_ready">%1$s ready to install</string>
     <string name="update_banner_failed">Update %1$s failed: %2$s</string>
+    <string name="update_sig_mismatch_title">One-time reinstall required (%1$s)</string>
+    <string name="update_sig_mismatch_body">This release uses a new permanent signing key, so Android requires uninstalling the old version once before installing the update. After reinstalling, all future updates will install smoothly in place.</string>
+    <string name="update_sig_mismatch_data_warning">Uninstalling removes local app data (profile, friends, saved channels, and settings) because cloud backups are disabled.</string>
+    <string name="update_sig_mismatch_saved_downloads">The verified APK has been saved to Downloads (%1$s). Uninstall the current version, then install it from Downloads or from the GitHub release page.</string>
+    <string name="update_sig_mismatch_release_hint">Open the GitHub release page so you can download and install the APK after uninstalling the current version.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Uninstall current version</string>
+    <string name="update_sig_mismatch_open_release_btn">Open release page</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Background &amp; Call Reliability</string>

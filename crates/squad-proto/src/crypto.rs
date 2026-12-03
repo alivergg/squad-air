@@ -5,6 +5,13 @@ use chacha20poly1305::{
 };
 
 pub const TAG_LEN: usize = 16;
+
+/// Returns a randomized per-session starting sequence number using a random 32-bit epoch
+/// in the upper half so rejoining a saved room does not deterministically reuse nonces.
+pub fn random_session_seq_start() -> u64 {
+    let epoch = rand::random::<u32>().max(1);
+    ((epoch as u64) << 32) | 1
+}
 const KDF_CONTEXT: &str = "squad-air-e2ee-chacha20poly1305-v1";
 
 #[derive(Clone)]

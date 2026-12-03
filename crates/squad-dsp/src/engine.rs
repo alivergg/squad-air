@@ -1470,7 +1470,7 @@ fn run_audio_worker(
     let mut silence_guard = SilenceRetryGuard::new(2);
     let mut stream_loopback: Option<LoopbackStream> = None;
     let mut stream_encoder = OpusEncoder10ms::new_audio(96_000).expect("Stream Opus encoder init");
-    let mut stream_seq_num: u64 = 1;
+    let mut stream_seq_num: u64 = squad_proto::random_session_seq_start();
     let mut stream_frame_48k = [0.0f32; FRAME_SAMPLES];
 
     let mut aec = EchoCanceller::new(config.aec_enabled);
@@ -1487,8 +1487,8 @@ fn run_audio_worker(
     let mut resampled_out = Vec::with_capacity(1024);
     let mut underrun_cushion = Vec::with_capacity(2048);
 
-    let mut seq_num: u64 = 1;
-    let mut dtx_seq_num: u64 = 1;
+    let mut seq_num: u64 = squad_proto::random_session_seq_start();
+    let mut dtx_seq_num: u64 = squad_proto::random_session_seq_start();
     let mut voice_hold_frames: u8 = 0;
     let mut smoothed_db: f32 = -60.0;
     let mut last_dtx_keepalive = Instant::now();

@@ -152,6 +152,13 @@
     <string name="update_banner_download">İndir</string>
     <string name="update_banner_ready">%1$s yüklemeye hazır</string>
     <string name="update_banner_failed">%1$s güncellemesi başarısız: %2$s</string>
+    <string name="update_sig_mismatch_title">Tek seferlik yeniden kurulum gerekli (%1$s)</string>
+    <string name="update_sig_mismatch_body">Bu sürüm yeni bir kalıcı imzalama anahtarı kullandığından, Android güncellemeyi yüklemeden önce eski sürümü bir kez kaldırmanızı gerektirir. Yeniden kurulumdan sonra tüm gelecek güncellemeler doğrudan üzerine yüklenecektir.</string>
+    <string name="update_sig_mismatch_data_warning">Yedekleme devre dışı olduğundan uygulamayı kaldırmak yerel verileri (profil, arkadaşlar, kayıtlı kanallar ve ayarlar) siler.</string>
+    <string name="update_sig_mismatch_saved_downloads">Doğrulanmış APK İndirilenler klasörüne kaydedildi (%1$s). Mevcut sürümü kaldırıp İndirilenler klasöründen veya GitHub sürüm sayfasından yükleyin.</string>
+    <string name="update_sig_mismatch_release_hint">Mevcut sürümü kaldırdıktan sonra APK dosyasını indirip yüklemek için GitHub sürüm sayfasını açın.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Mevcut sürümü kaldır</string>
+    <string name="update_sig_mismatch_open_release_btn">Sürüm sayfasını aç</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Arka Plan ve Arama Kararlılığı</string>

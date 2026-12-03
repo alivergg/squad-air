@@ -12,12 +12,14 @@ use crate::ui::{
     Message, SquadApp,
 };
 use iced::{
+    advanced::text::highlighter,
     alignment::Vertical,
+    keyboard,
     widget::{
-        button, column, container, horizontal_space, image, rich_text, row, scrollable, span, text,
+        button, column, container, horizontal_space, image, row, scrollable, text, text_editor,
         text_input, tooltip::Position,
     },
-    Background, Border, ContentFit, Element, Length, Theme,
+    Background, Border, Color, ContentFit, Element, Length, Theme,
 };
 use squad_core::chat_links::{extract_first_link, parse_chat_segments, ChatTextSegment};
 use std::time::Instant;
@@ -171,22 +173,59 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
 
     let body: Element<'a, Message> = match &item.content {
         ChatContentUi::Text(body_text) => {
-            let spans: Vec<iced::widget::text::Span<'a, Message, iced::Font>> =
-                parse_chat_segments(body_text)
-                    .into_iter()
-                    .map(|seg| match seg {
-                        ChatTextSegment::Plain(part) => span(part).color(M3_ON_SURFACE),
-                        ChatTextSegment::Link { display, target } => span(display)
-                            .color(M3_PRIMARY)
-                            .underline(true)
-                            .link(Message::OpenChatLink(target.raw)),
-                    })
-                    .collect();
+            let key = (item.sender_uuid, item.msg_id);
+            let editor_el: Element<'a, Message> =
+                if let Some(content) = app.chat_text_editors.get(&key) {
+                    text_editor(content)
+                        .on_action(move |action| Message::ChatEditorAction(key, action))
+                        .key_binding(read_only_chat_key_binding)
+                        .highlight_with::<ChatLinkHighlighter>((), format_chat_link_highlight)
+                        .padding(0)
+                        .size(13)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .style(chat_text_editor_style)
+                        .into()
+                } else {
+                    text(body_text)
+                        .size(13)
+                        .color(M3_ON_SURFACE)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .into()
+                };
 
-            rich_text(spans)
-                .size(13)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                .into()
+            let mut unique_links: Vec<(String, String)> = Vec::new();
+            for seg in parse_chat_segments(body_text) {
+                if let ChatTextSegment::Link { display, target } = seg {
+                    if !unique_links.iter().any(|(_, raw)| raw == &target.raw) {
+                        unique_links.push((display.to_string(), target.raw));
+                        if unique_links.len() >= 4 {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if unique_links.is_empty() {
+                editor_el
+            } else {
+                let mut links_col = column![editor_el].spacing(6).width(Length::Fill);
+                for (display, raw) in unique_links {
+                    let label = truncate_link_label(&display, 54);
+                    let chip = button(
+                        row![
+                            icon(IconKind::OpenInNew, 13.0),
+                            text(label).size(12).color(M3_PRIMARY),
+                        ]
+                        .spacing(6)
+                        .align_y(Vertical::Center),
+                    )
+                    .padding([4, 8])
+                    .style(pill_tonal_button)
+                    .on_press(Message::OpenChatLink(raw));
+                    links_col = links_col.push(chip);
+                }
+                links_col.into()
+            }
         }
         ChatContentUi::InlineImage {
             blob_id,
@@ -373,26 +412,167 @@ fn render_chat_item<'a>(app: &'a SquadApp, item: &'a ChatItemUi) -> Element<'a, 
         .style(chat_bubble_style(item.is_self));
 
     if let ChatContentUi::Text(ref body_text) = item.content {
-        let mut items = vec![ActionMenuItem {
-            label: app.t("ctx-copy-message"),
-            icon: IconKind::ContentCopy,
-            message: Message::CopyChatText(item.msg_id, body_text.clone()),
-        }];
-        if let Some(link) = extract_first_link(body_text) {
+        let key = (item.sender_uuid, item.msg_id);
+        let selected_text = (app.focused_chat_editor == Some(key))
+            .then(|| app.chat_text_editors.get(&key).and_then(|c| c.selection()))
+            .flatten()
+            .filter(|s| !s.is_empty());
+
+        let mut items = Vec::with_capacity(5);
+        if let Some(ref sel) = selected_text {
+            items.push(ActionMenuItem {
+                label: app.t("ctx-copy"),
+                icon: IconKind::ContentCopy,
+                message: Message::CopyChatText(item.msg_id, sel.clone()),
+                focus_child: false,
+            });
+            if sel != body_text {
+                items.push(ActionMenuItem {
+                    label: app.t("ctx-copy-message"),
+                    icon: IconKind::ContentCopy,
+                    message: Message::CopyChatText(item.msg_id, body_text.clone()),
+                    focus_child: false,
+                });
+            }
+        } else {
+            items.push(ActionMenuItem {
+                label: app.t("ctx-copy-message"),
+                icon: IconKind::ContentCopy,
+                message: Message::CopyChatText(item.msg_id, body_text.clone()),
+                focus_child: false,
+            });
+        }
+
+        items.push(ActionMenuItem {
+            label: app.t("ctx-select-all"),
+            icon: IconKind::SelectAll,
+            message: Message::ChatEditorSelectAll(key),
+            focus_child: true,
+        });
+
+        let active_link = selected_text
+            .as_deref()
+            .and_then(extract_first_link)
+            .or_else(|| extract_first_link(body_text));
+        if let Some(link) = active_link {
             items.push(ActionMenuItem {
                 label: app.t("ctx-open-link"),
                 icon: IconKind::OpenInNew,
                 message: Message::OpenChatLink(link.raw.clone()),
+                focus_child: false,
             });
             items.push(ActionMenuItem {
                 label: app.t("ctx-copy-link"),
                 icon: IconKind::ContentCopy,
                 message: Message::CopyChatLink(link.raw),
+                focus_child: false,
             });
         }
         context_action_menu(bubble, items)
     } else {
         bubble.into()
+    }
+}
+
+struct ChatLinkHighlighter {
+    current_line: usize,
+}
+
+impl iced::advanced::text::Highlighter for ChatLinkHighlighter {
+    type Settings = ();
+    type Highlight = bool;
+    type Iterator<'a> = std::vec::IntoIter<(std::ops::Range<usize>, Self::Highlight)>;
+
+    fn new(_settings: &Self::Settings) -> Self {
+        Self { current_line: 0 }
+    }
+
+    fn update(&mut self, _new_settings: &Self::Settings) {}
+
+    fn change_line(&mut self, line: usize) {
+        self.current_line = line;
+    }
+
+    fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
+        self.current_line += 1;
+        let mut ranges = Vec::new();
+        let mut offset = 0usize;
+        for seg in parse_chat_segments(line) {
+            match seg {
+                ChatTextSegment::Plain(part) => {
+                    offset += part.len();
+                }
+                ChatTextSegment::Link { display, .. } => {
+                    let start = offset;
+                    offset += display.len();
+                    ranges.push((start..offset, true));
+                }
+            }
+        }
+        ranges.into_iter()
+    }
+
+    fn current_line(&self) -> usize {
+        self.current_line
+    }
+}
+
+fn format_chat_link_highlight(is_link: &bool, _theme: &Theme) -> highlighter::Format<iced::Font> {
+    highlighter::Format {
+        color: is_link.then_some(M3_PRIMARY),
+        font: None,
+    }
+}
+
+fn truncate_link_label(label: &str, max_chars: usize) -> String {
+    let mut chars = label.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}...")
+    } else {
+        prefix
+    }
+}
+
+fn read_only_chat_key_binding(kp: text_editor::KeyPress) -> Option<text_editor::Binding<Message>> {
+    if kp.status != text_editor::Status::Focused {
+        return None;
+    }
+    if kp.modifiers.command() {
+        return match kp.key.as_ref() {
+            keyboard::Key::Character("c" | "C" | "с" | "С") => Some(text_editor::Binding::Copy),
+            keyboard::Key::Character("a" | "A" | "ф" | "Ф") => {
+                Some(text_editor::Binding::SelectAll)
+            }
+            _ => None,
+        };
+    }
+    match text_editor::Binding::from_key_press(kp)? {
+        text_editor::Binding::Paste
+        | text_editor::Binding::Cut
+        | text_editor::Binding::Insert(_)
+        | text_editor::Binding::Enter
+        | text_editor::Binding::Backspace
+        | text_editor::Binding::Delete => None,
+        other => Some(other),
+    }
+}
+
+fn chat_text_editor_style(_theme: &Theme, _status: text_editor::Status) -> text_editor::Style {
+    text_editor::Style {
+        background: Background::Color(Color::TRANSPARENT),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: 0.0.into(),
+        },
+        icon: Color::TRANSPARENT,
+        placeholder: Color::TRANSPARENT,
+        value: M3_ON_SURFACE,
+        selection: Color {
+            a: 0.38,
+            ..M3_PRIMARY
+        },
     }
 }
 
@@ -447,4 +627,28 @@ fn format_utc_hhmm(timestamp_ms: u64) -> String {
     let hours = day_secs / 3600;
     let mins = (day_secs % 3600) / 60;
     format!("{hours:02}:{mins:02} UTC")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{truncate_link_label, ChatLinkHighlighter};
+    use iced::advanced::text::Highlighter;
+
+    #[test]
+    fn chat_link_highlighter_marks_exact_utf8_byte_ranges() {
+        let mut hl = ChatLinkHighlighter::new(&());
+        let line = "Привет https://squadair.app/test и squad://room#secret!";
+        let spans: Vec<_> = hl.highlight_line(line).collect();
+        assert_eq!(spans.len(), 2);
+        assert_eq!(&line[spans[0].0.clone()], "https://squadair.app/test");
+        assert!(spans[0].1);
+        assert_eq!(&line[spans[1].0.clone()], "squad://room#secret");
+        assert!(spans[1].1);
+    }
+
+    #[test]
+    fn truncate_link_label_respects_char_boundaries() {
+        assert_eq!(truncate_link_label("https://a.b", 20), "https://a.b");
+        assert_eq!(truncate_link_label("приветмир", 6), "привет...");
+    }
 }

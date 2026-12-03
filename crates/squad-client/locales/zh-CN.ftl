@@ -282,3 +282,8 @@ err-short-code-len = 请输入 6 位数字口令（如 482-910）
 err-short-code-invalid = 请输入有效的 6 位语音口令
 status-calling-friend = 正在呼叫好友...
 fallback-friend-name = 好友
+
+share-bitrate-auto = 自动
+share-bitrate-auto-hint = 自动 ({ $mbps } Mbps)
+stream-relay-badge = Mesh 中继
+stream-viewers-mesh = { $total } 人观看（直连 { $direct }，Mesh { $relayed }）

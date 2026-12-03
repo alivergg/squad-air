@@ -152,6 +152,13 @@
     <string name="update_banner_download">다운로드</string>
     <string name="update_banner_ready">%1$s 설치 준비 완료</string>
     <string name="update_banner_failed">업데이트 %1$s 실패: %2$s</string>
+    <string name="update_sig_mismatch_title">1회 재설치 필요 (%1$s)</string>
+    <string name="update_sig_mismatch_body">이 릴리스는 새 영구 서명 키로 서명되어 있어 업데이트를 설치하기 전에 기존 앱을 한 번 제거해야 합니다. 재설치 후에는 앞으로의 모든 업데이트가 바로 덮어쓰기 설치됩니다.</string>
+    <string name="update_sig_mismatch_data_warning">백업이 비활성화되어 있어 앱을 제거하면 로컬 데이터(프로필, 친구, 저장된 채널, 설정)가 삭제됩니다.</string>
+    <string name="update_sig_mismatch_saved_downloads">검증된 APK가 다운로드 폴더(%1$s)에 저장되었습니다. 현재 버전을 제거한 뒤 다운로드 폴더나 GitHub 릴리스 페이지에서 설치하세요.</string>
+    <string name="update_sig_mismatch_release_hint">현재 버전을 제거한 뒤 APK를 다운로드해 설치할 수 있도록 GitHub 릴리스 페이지를 여세요.</string>
+    <string name="update_sig_mismatch_uninstall_btn">현재 버전 제거</string>
+    <string name="update_sig_mismatch_open_release_btn">릴리스 페이지 열기</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">백그라운드 및 통화 안정성</string>

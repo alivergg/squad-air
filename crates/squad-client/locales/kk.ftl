@@ -283,3 +283,8 @@ err-short-code-len = 6 таңбалы кодты енгізіңіз (мыс. 482
 err-short-code-invalid = Жарамды 6 таңбалы дауыс кодын енгізіңіз
 status-calling-friend = Досқа қоңырау шалынуда...
 fallback-friend-name = Дос
+
+share-bitrate-auto = Авто
+share-bitrate-auto-hint = Авто ({ $mbps } Мбит/с)
+stream-relay-badge = Mesh-ретрансляция
+stream-viewers-mesh = Көрушілер: { $total } ({ $direct } тікелей, { $relayed } mesh)

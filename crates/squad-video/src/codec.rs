@@ -28,8 +28,6 @@ const P_MODE_JPEG_TILES: u8 = 0x02;
 
 const P_TILE_SIZE: usize = 64;
 const TILE_SAD_NOISE_FLOOR: u64 = 64;
-const MAX_IDR_PAYLOAD_BYTES: usize = 140 * 1024;
-const FLAT_IDR_DEFLATE_LIMIT: usize = 48 * 1024;
 const MAX_VIDEO_DIM: u32 = 4096;
 const MAX_VIDEO_PIXELS: usize = 3840 * 2160;
 const STRIPE_LANES: usize = 4;
@@ -516,6 +514,7 @@ pub struct H264Encoder {
     codec: VideoCodec,
     gop_len: u64,
     frame_index: u64,
+    consecutive_idrs: u32,
     force_idr: bool,
     last_idr_quality: u8,
     last_p_quality: u8,
@@ -536,23 +535,16 @@ impl H264Encoder {
     pub fn new_with_codec(fps: u8, bitrate_bps: u32, codec: VideoCodec) -> Self {
         let clamped_fps = fps.max(1);
         let clamped_bitrate = bitrate_bps.max(500_000);
-        let init_p_q = match (codec, clamped_bitrate) {
-            (VideoCodec::H265, b) if b >= 12_000_000 => 82,
-            (VideoCodec::H265, b) if b >= 8_000_000 => 76,
-            (VideoCodec::H265, _) => 70,
-            (VideoCodec::H264, b) if b >= 12_000_000 => 78,
-            (VideoCodec::H264, b) if b >= 8_000_000 => 72,
-            (VideoCodec::H264, _) => 66,
-        };
-        Self {
+        let mut enc = Self {
             fps: clamped_fps,
             bitrate_bps: clamped_bitrate,
             codec,
-            gop_len: u64::from(clamped_fps) * 2,
+            gop_len: u64::from(clamped_fps) * 4,
             frame_index: 0,
+            consecutive_idrs: 0,
             force_idr: true,
-            last_idr_quality: 68,
-            last_p_quality: init_p_q,
+            last_idr_quality: 84,
+            last_p_quality: 84,
             width: 0,
             height: 0,
             ref_rgba: Vec::new(),
@@ -560,7 +552,10 @@ impl H264Encoder {
             scratch_dpcm: Vec::new(),
             scratch_strip: Vec::new(),
             stripe_pool: StripePool::new(),
-        }
+        };
+        enc.last_idr_quality = enc.max_idr_quality().saturating_sub(2);
+        enc.last_p_quality = enc.p_tile_quality().saturating_sub(2);
+        enc
     }
 
     pub fn set_codec(&mut self, codec: VideoCodec) {
@@ -572,6 +567,30 @@ impl H264Encoder {
 
     pub fn codec(&self) -> VideoCodec {
         self.codec
+    }
+
+    pub fn bitrate_bps(&self) -> u32 {
+        self.bitrate_bps
+    }
+
+    pub fn set_bitrate_bps(&mut self, bitrate_bps: u32) {
+        let clamped = bitrate_bps.max(500_000);
+        if self.bitrate_bps != clamped {
+            let increased = clamped > self.bitrate_bps;
+            self.bitrate_bps = clamped;
+            let max_idr = self.max_idr_quality();
+            let max_p = self.p_tile_quality();
+            if increased {
+                self.last_idr_quality = self
+                    .last_idr_quality
+                    .max(max_idr.saturating_sub(4))
+                    .min(max_idr);
+                self.last_p_quality = self.last_p_quality.max(max_p.saturating_sub(4)).min(max_p);
+            } else {
+                self.last_idr_quality = self.last_idr_quality.min(max_idr);
+                self.last_p_quality = self.last_p_quality.min(max_p);
+            }
+        }
     }
 
     pub fn force_keyframe(&mut self) {
@@ -606,9 +625,11 @@ impl H264Encoder {
         let mut annex_b = Vec::with_capacity(8192);
         if is_keyframe {
             self.force_idr = false;
+            self.consecutive_idrs = self.consecutive_idrs.saturating_add(1);
             let idr_payload = self.encode_idr_payload(frame);
             self.emit_keyframe_nals(&mut annex_b, width, height, &idr_payload);
         } else if let Some(p_bytes) = p_payload {
+            self.consecutive_idrs = 0;
             let nal_type = match self.codec {
                 VideoCodec::H264 => NAL_SLICE,
                 VideoCodec::H265 => NAL_HEVC_SLICE,
@@ -640,39 +661,80 @@ impl H264Encoder {
         }
     }
 
-    fn p_budget_bytes(&self) -> usize {
-        let base = if self.bitrate_bps >= 12_000_000 {
-            48_000
-        } else if self.bitrate_bps >= 8_000_000 {
-            34_000
-        } else {
-            24_000
-        };
+    fn effective_quality_bitrate(&self) -> u32 {
         if self.codec == VideoCodec::H265 {
-            (base * 115) / 100
+            self.bitrate_bps.saturating_mul(5) / 4
         } else {
-            base
+            self.bitrate_bps
+        }
+    }
+
+    fn max_idr_payload_bytes(&self) -> usize {
+        if self.bitrate_bps >= 20_000_000 {
+            420 * 1024
+        } else if self.bitrate_bps >= 14_000_000 {
+            300 * 1024
+        } else if self.bitrate_bps >= 10_000_000 {
+            220 * 1024
+        } else {
+            150 * 1024
+        }
+    }
+
+    fn flat_idr_deflate_limit(&self) -> usize {
+        if self.bitrate_bps >= 12_000_000 {
+            64 * 1024
+        } else {
+            48 * 1024
+        }
+    }
+
+    fn p_budget_bytes(&self) -> usize {
+        let fps_boost = if self.fps <= 35 { 130 } else { 100 };
+        let base = if self.bitrate_bps >= 26_000_000 {
+            135_000
+        } else if self.bitrate_bps >= 18_000_000 {
+            96_000
+        } else if self.bitrate_bps >= 13_000_000 {
+            72_000
+        } else if self.bitrate_bps >= 10_000_000 {
+            54_000
+        } else if self.bitrate_bps >= 7_500_000 {
+            35_000
+        } else {
+            26_000
+        };
+        let scaled = (base * fps_boost) / 100;
+        if self.codec == VideoCodec::H265 {
+            (scaled * 112) / 100
+        } else {
+            scaled
         }
     }
 
     fn max_idr_quality(&self) -> u8 {
-        if self.bitrate_bps >= 12_000_000 {
-            82
-        } else if self.bitrate_bps >= 8_000_000 {
-            78
+        let eff = self.effective_quality_bitrate();
+        if eff >= 18_000_000 {
+            93
+        } else if eff >= 12_000_000 {
+            90
+        } else if eff >= 8_000_000 {
+            86
         } else {
-            72
+            82
         }
     }
 
     fn p_tile_quality(&self) -> u8 {
-        match (self.codec, self.bitrate_bps) {
-            (VideoCodec::H265, b) if b >= 12_000_000 => 84,
-            (VideoCodec::H265, b) if b >= 8_000_000 => 78,
-            (VideoCodec::H265, _) => 72,
-            (VideoCodec::H264, b) if b >= 12_000_000 => 80,
-            (VideoCodec::H264, b) if b >= 8_000_000 => 74,
-            (VideoCodec::H264, _) => 68,
+        let eff = self.effective_quality_bitrate();
+        if eff >= 18_000_000 {
+            93
+        } else if eff >= 12_000_000 {
+            90
+        } else if eff >= 8_000_000 {
+            86
+        } else {
+            80
         }
     }
 
@@ -723,17 +785,15 @@ impl H264Encoder {
     fn encode_idr_payload(&mut self, frame: &RawRgbaFrame) -> Vec<u8> {
         let w = self.width;
         let h = self.height;
+        let max_idr = self.max_idr_payload_bytes();
+        let flat_limit = self.flat_idr_deflate_limit();
         let (all_achromatic, is_flat) = self.update_ref_rgba(frame);
 
         if is_flat || all_achromatic {
             rgba_to_rgb_slice(&self.ref_rgba, &mut self.scratch_rgb);
             dpcm_row_sub_rgb(&self.scratch_rgb, w as usize, &mut self.scratch_dpcm);
             if let Some(compressed) = deflate_fast(&self.scratch_dpcm) {
-                let limit = if all_achromatic {
-                    MAX_IDR_PAYLOAD_BYTES
-                } else {
-                    FLAT_IDR_DEFLATE_LIMIT
-                };
+                let limit = if all_achromatic { max_idr } else { flat_limit };
                 if compressed.len() < limit {
                     let mut out = Vec::with_capacity(1 + compressed.len());
                     out.push(IDR_MODE_DEFLATE_RGB);
@@ -744,31 +804,36 @@ impl H264Encoder {
         }
 
         let max_q = self.max_idr_quality();
-        let q1 = self.last_idr_quality.clamp(24, max_q);
+        let min_q = 42u8.min(max_q);
+        let q1 = self.last_idr_quality.clamp(min_q, max_q);
         let per_frame = ((u64::from(self.bitrate_bps) / 8) / u64::from(self.fps.max(1))) as usize;
-        let target = (per_frame * 2).clamp(28_000, 96_000);
+        let target = if self.consecutive_idrs <= 1 {
+            (per_frame * 5).clamp(72_000, (max_idr * 85) / 100)
+        } else {
+            (per_frame * 2).clamp(48_000, (max_idr * 80) / 100)
+        };
 
-        let mut out = Vec::with_capacity(target.min(MAX_IDR_PAYLOAD_BYTES));
+        let mut out = Vec::with_capacity(target.min(max_idr));
         self.encode_jpeg_idr_with_quality(w, h, q1, &mut out);
 
-        if out.is_empty() || out.len() >= MAX_IDR_PAYLOAD_BYTES {
-            let q2 = q1.saturating_sub(18).max(22);
-            self.last_idr_quality = q2.max(24);
+        if out.is_empty() || out.len() >= max_idr {
+            let q2 = q1.saturating_sub(14).max(28);
+            self.last_idr_quality = q2.max(min_q);
             self.encode_jpeg_idr_with_quality(w, h, q2, &mut out);
 
-            if out.is_empty() || out.len() >= MAX_IDR_PAYLOAD_BYTES {
+            if out.is_empty() || out.len() >= max_idr {
                 let mut fallback = Vec::new();
-                self.encode_jpeg_idr_with_quality(w, h, 14, &mut fallback);
+                self.encode_jpeg_idr_with_quality(w, h, 18, &mut fallback);
                 if !fallback.is_empty() {
                     out = fallback;
-                    self.last_idr_quality = 24;
+                    self.last_idr_quality = min_q;
                 }
             }
         } else if out.len() > (target * 12) / 10 {
-            self.last_idr_quality = q1.saturating_sub(5).max(24);
+            self.last_idr_quality = q1.saturating_sub(4).max(min_q);
         } else if out.len() > target {
-            self.last_idr_quality = q1.saturating_sub(2).max(24);
-        } else if out.len() < (target * 75) / 100 {
+            self.last_idr_quality = q1.saturating_sub(2).max(min_q);
+        } else if out.len() < (target * 80) / 100 {
             self.last_idr_quality = (q1 + 3).min(max_q);
         }
 
@@ -786,7 +851,7 @@ impl H264Encoder {
         let tiles_x = w.div_ceil(P_TILE_SIZE);
         let tiles_y = h.div_ceil(P_TILE_SIZE);
         let total_tiles = tiles_x * tiles_y;
-        let max_p_tiles = (total_tiles / 4).clamp(16, 128);
+        let max_p_tiles = (total_tiles / 2).clamp(16, 224);
         let mut changed: Vec<u16> = Vec::with_capacity(max_p_tiles + 1);
 
         for ty in 0..tiles_y {
@@ -1834,5 +1899,44 @@ mod tests {
         );
         assert!(dec.decode(&corrupt_annex_b).is_none());
         assert_eq!((dec.width, dec.height, dec.has_idr), (1920, 1080, true));
+    }
+
+    #[test]
+    fn test_high_bitrate_1080p_and_runtime_bitrate_adjustment() {
+        let w = 1920usize;
+        let h = 1080usize;
+        let mut rgba = vec![255u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                rgba[idx] = ((x * 7 + y * 13) & 0xFF) as u8;
+                rgba[idx + 1] = ((x * 5 + y * 19) & 0xFF) as u8;
+                rgba[idx + 2] = ((x * 11 + y * 3) & 0xFF) as u8;
+                rgba[idx + 3] = 255;
+            }
+        }
+        let frame = RawRgbaFrame {
+            width: w as u32,
+            height: h as u32,
+            rgba,
+        };
+
+        let mut enc_low = H264Encoder::new(60, 6_000_000);
+        let mut enc_high = H264Encoder::new(60, 20_000_000);
+        let mut dec = H264Decoder::new();
+
+        let e_low = enc_low.encode(&frame);
+        let e_high = enc_high.encode(&frame);
+        assert!(e_high.annex_b.len() >= e_low.annex_b.len());
+        let decoded = dec
+            .decode(&e_high.annex_b)
+            .expect("20 Mbps 1080p IDR must decode");
+        assert_eq!((decoded.width, decoded.height), (1920, 1080));
+
+        enc_high.set_bitrate_bps(12_000_000);
+        assert_eq!(enc_high.bitrate_bps(), 12_000_000);
+        enc_high.force_keyframe();
+        let e_mid = enc_high.encode(&frame);
+        assert!(dec.decode(&e_mid.annex_b).is_some());
     }
 }

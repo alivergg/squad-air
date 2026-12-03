@@ -152,6 +152,13 @@
     <string name="update_banner_download">Pobierz</string>
     <string name="update_banner_ready">%1$s gotowy do instalacji</string>
     <string name="update_banner_failed">Błąd aktualizacji %1$s: %2$s</string>
+    <string name="update_sig_mismatch_title">Wymagana jednorazowa reinstalacja (%1$s)</string>
+    <string name="update_sig_mismatch_body">To wydanie jest podpisane nowym stałym kluczem, dlatego Android wymaga jednorazowego odinstalowania starej wersji przed zainstalowaniem aktualizacji. Po reinstalacji wszystkie kolejne aktualizacje będą instalować się bezpośrednio.</string>
+    <string name="update_sig_mismatch_data_warning">Odinstalowanie usunie lokalne dane aplikacji (profil, znajomych, zapisane kanały i ustawienia), ponieważ kopie zapasowe są wyłączone.</string>
+    <string name="update_sig_mismatch_saved_downloads">Zweryfikowany plik APK został zapisany w folderze Pobrane (%1$s). Odinstaluj obecną wersję, a następnie zainstaluj go z Pobranych lub ze strony wydania na GitHub.</string>
+    <string name="update_sig_mismatch_release_hint">Otwórz stronę wydania na GitHub, aby pobrać i zainstalować plik APK po odinstalowaniu obecnej wersji.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Odinstaluj obecną wersję</string>
+    <string name="update_sig_mismatch_open_release_btn">Otwórz stronę wydania</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Praca w tle i niezawodność połączeń</string>

@@ -152,6 +152,13 @@
     <string name="update_banner_download">Жүктеп алу</string>
     <string name="update_banner_ready">%1$s орнатуға дайын</string>
     <string name="update_banner_failed">%1$s жаңарту қатесі: %2$s</string>
+    <string name="update_sig_mismatch_title">Бір рет қайта орнату қажет (%1$s)</string>
+    <string name="update_sig_mismatch_body">Бұл шығарылым жаңа тұрақты қолтаңба кілтімен қол қойылған, сондықтан Android жаңартуды орнатпас бұрын ескі нұсқаны бір рет өшіруді талап етеді. Осыдан кейін барлық болашақ жаңартулар өшірмей-ақ үстінен орнатылады.</string>
+    <string name="update_sig_mismatch_data_warning">Сақтық көшірме өшірулі болғандықтан, қолданбаны өшіру жергілікті деректерді (профиль, достар, сақталған арналар және баптаулар) жояды.</string>
+    <string name="update_sig_mismatch_saved_downloads">Тексерілген APK «Жүктеп алынғандар» қалтасына сақталды (%1$s). Қазіргі нұсқаны өшіріп, файлды «Жүктеп алынғандардан» немесе GitHub шығарылым бетінен орнатыңыз.</string>
+    <string name="update_sig_mismatch_release_hint">Қазіргі нұсқаны өшіргеннен кейін APK жүктеп алып орнату үшін GitHub шығарылым бетін ашыңыз.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Қазіргі нұсқаны өшіру</string>
+    <string name="update_sig_mismatch_open_release_btn">Шығарылым бетін ашу</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Фондық режим және қоңырау сенімділігі</string>

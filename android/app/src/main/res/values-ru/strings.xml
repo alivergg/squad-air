@@ -152,6 +152,13 @@
     <string name="update_banner_download">Скачать</string>
     <string name="update_banner_ready">Версия %1$s готова к установке</string>
     <string name="update_banner_failed">Ошибка обновления %1$s: %2$s</string>
+    <string name="update_sig_mismatch_title">Требуется разовая переустановка (%1$s)</string>
+    <string name="update_sig_mismatch_body">Этот релиз подписан новым постоянным ключом, поэтому Android требует один раз удалить старую версию перед установкой обновления. После этого все будущие обновления будут устанавливаться поверх без удаления.</string>
+    <string name="update_sig_mismatch_data_warning">Удаление сотрёт локальные данные приложения (профиль, друзей, сохранённые каналы и настройки), так как резервное копирование отключено.</string>
+    <string name="update_sig_mismatch_saved_downloads">Проверенный APK сохранён в «Загрузки» (%1$s). Удалите текущую версию, затем установите файл из «Загрузок» или со страницы релиза на GitHub.</string>
+    <string name="update_sig_mismatch_release_hint">Откройте страницу релиза на GitHub, чтобы скачать и установить APK после удаления текущей версии.</string>
+    <string name="update_sig_mismatch_uninstall_btn">Удалить текущую версию</string>
+    <string name="update_sig_mismatch_open_release_btn">Открыть страницу релиза</string>
 
     <!-- Battery Dialog -->
     <string name="battery_dialog_title">Работа в фоне и стабильность звонков</string>

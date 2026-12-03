@@ -971,6 +971,20 @@ private fun LobbyUpdateBanner(
                 }
             }
         }
+        is UpdateState.SignatureMismatch -> {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SquadAirSurfaceElevated),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+            ) {
+                UpdateSignatureMismatchSection(
+                    state = updateState,
+                    onDismiss = { repository.dismissUpdateBanner() },
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
         is UpdateState.Error -> {
             val failedRelease = updateState.release
             if (failedRelease != null) {

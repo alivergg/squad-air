@@ -3,7 +3,7 @@ pub mod invite;
 pub mod packet;
 pub mod signaling;
 
-pub use crypto::{LargeReplayWindow, ReplayWindow, RoomCipher, TAG_LEN};
+pub use crypto::{random_session_seq_start, LargeReplayWindow, ReplayWindow, RoomCipher, TAG_LEN};
 pub use invite::{InviteLink, INVITE_SCHEME};
 pub use packet::{
     encode_peer_relay_datagram_into, encode_relay_datagram_into, is_peer_relay_datagram,
@@ -18,7 +18,8 @@ pub use packet::{
     OPCODE_LAN_ANNOUNCE, OPCODE_LAN_ANNOUNCE_LOCKED, OPCODE_LAN_GOODBYE, OPCODE_PEER_RELAY,
     OPCODE_RELAY, OPCODE_SPAKE2_HOST_REPLY, OPCODE_SPAKE2_JOINER_RETRY,
     OPCODE_SPAKE2_LAN_AUTH_REPLY, OPCODE_SPAKE2_LAN_AUTH_REQ, P2P_HEADER_LEN, PROTO_VERSION,
-    RELAY_HEADER_LEN, VIDEO_FLAG_KEYFRAME, VIDEO_FLAG_XOR_FEC,
+    RELAY_HEADER_LEN, STREAM_RELAY_FLAG_CAN_RELAY, STREAM_RELAY_FLAG_PREFER_DIRECT,
+    STREAM_RELAY_FLAG_SUPPORTED, VIDEO_FLAG_KEYFRAME, VIDEO_FLAG_XOR_FEC,
 };
 pub use signaling::{
     FriendPresenceInfo, PeerRecord, SignalingErrorCode, SignalingPacket,

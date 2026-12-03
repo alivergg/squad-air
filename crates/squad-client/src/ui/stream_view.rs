@@ -1,11 +1,11 @@
-use crate::net::RemoteStreamInfo;
+use crate::net::{current_stream_telemetry, RemoteStreamInfo};
 use crate::ui::{
     components::with_tooltip,
     icons::{icon, icon_colored, IconKind},
     theme::{
         canvas_panel_style, m3_slider_style, pill_danger_button, pill_primary_button,
         pill_tonal_button, M3_ERROR, M3_ON_PRIMARY, M3_ON_SURFACE, M3_ON_SURFACE_VARIANT,
-        M3_OUTLINE_VARIANT,
+        M3_OUTLINE_VARIANT, M3_PRIMARY, M3_SURFACE_HIGHEST,
     },
     Message, SquadApp,
 };
@@ -72,7 +72,9 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
         return container(text("")).into();
     }
 
-    let (title_text, meta_text, has_audio, badge_label, close_msg) = if is_preview {
+    let telemetry = current_stream_telemetry();
+    let (title_text, meta_text, has_audio, badge_label, close_msg, show_mesh_badge) = if is_preview
+    {
         let (_, preview_h) = app
             .capture_targets
             .get(app.selected_capture_target_idx)
@@ -81,12 +83,38 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
                 app.share_resolution.target_dimensions(w, h)
             })
             .unwrap_or((1920, 1080));
+        let mut meta = format!("{}p • {} FPS", preview_h, app.share_fps.as_u8());
+        if telemetry.effective_bitrate_bps > 0 {
+            let mbps = (telemetry.effective_bitrate_bps + 500_000) / 1_000_000;
+            meta.push_str(&format!(" • {mbps} Mbps"));
+        }
+        if telemetry.relayed_viewers > 0 {
+            let mesh_info = app.tf(
+                "stream-viewers-mesh",
+                &[
+                    (
+                        "total",
+                        fluent_bundle::FluentValue::from(telemetry.total_viewers()),
+                    ),
+                    (
+                        "direct",
+                        fluent_bundle::FluentValue::from(telemetry.direct_viewers),
+                    ),
+                    (
+                        "relayed",
+                        fluent_bundle::FluentValue::from(telemetry.relayed_viewers),
+                    ),
+                ],
+            );
+            meta.push_str(&format!(" • {mesh_info}"));
+        }
         (
             app.t("stream-preview-title"),
-            format!("{}p • {} FPS", preview_h, app.share_fps.as_u8()),
+            meta,
             false,
             app.t("stream-preview-badge"),
             Message::ToggleLocalStreamPreview,
+            telemetry.relayed_viewers > 0,
         )
     } else {
         let Some(watched_id) = app.watched_peer_id else {
@@ -113,6 +141,7 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
             audio_flag,
             app.t("room-live-badge"),
             Message::StopWatchingStream,
+            telemetry.watched_relay_parent.is_some() || telemetry.is_relaying_for_peer,
         )
     };
 
@@ -131,10 +160,27 @@ pub fn view_stream_stage(app: &SquadApp) -> Element<'_, Message> {
             text(meta_text).size(11).color(M3_ON_SURFACE_VARIANT),
         ]
         .spacing(1),
-        horizontal_space(),
     ]
     .spacing(10)
     .align_y(Vertical::Center);
+
+    if show_mesh_badge {
+        top_bar = top_bar.push(
+            container(text(app.t("stream-relay-badge")).size(10).color(M3_PRIMARY))
+                .padding([3, 7])
+                .style(|_t: &Theme| container::Style {
+                    background: Some(Background::Color(M3_SURFACE_HIGHEST)),
+                    border: Border {
+                        color: M3_OUTLINE_VARIANT,
+                        width: 1.0,
+                        radius: 6.0.into(),
+                    },
+                    ..Default::default()
+                }),
+        );
+    }
+
+    top_bar = top_bar.push(horizontal_space());
 
     if has_audio {
         top_bar = top_bar.push(stream_volume_control(app));

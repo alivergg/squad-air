@@ -3,6 +3,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use squad_dsp::{JitterProfile, MicActivationMode, NoiseSuppressionMode};
 use squad_proto::ClientUuid;
+use squad_video::StreamBitrateMode;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -85,6 +86,8 @@ pub struct AppConfig {
     pub macos_permissions_prompted: bool,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub share_bitrate_bps: Option<u32>,
 }
 
 impl Default for AppConfig {
@@ -120,6 +123,7 @@ impl Default for AppConfig {
             identity_secret_b58: generate_identity_secret_b58(),
             macos_permissions_prompted: false,
             language: None,
+            share_bitrate_bps: None,
         }
     }
 }
@@ -165,7 +169,8 @@ impl AppConfig {
                     return cfg;
                 }
                 if !contents.trim().is_empty() {
-                    let _ = fs::copy(&path, path.with_extension("toml.bak"));
+                    let _ =
+                        write_file_private(&path.with_extension("toml.bak"), contents.as_bytes());
                 }
             }
         }
@@ -185,7 +190,7 @@ impl AppConfig {
 
     pub fn identity_secret(&self) -> x25519_dalek::StaticSecret {
         decode_identity_secret(&self.identity_secret_b58)
-            .unwrap_or_else(|| x25519_dalek::StaticSecret::from([0x42u8; 32]))
+            .unwrap_or_else(|| x25519_dalek::StaticSecret::random_from_rng(rand::rngs::OsRng))
     }
 
     pub fn identity_pub_key(&self) -> [u8; 32] {
@@ -204,6 +209,15 @@ impl AppConfig {
     pub fn set_peer_volume(&mut self, client_uuid: &ClientUuid, gain: f32) {
         let key = uuid_key(client_uuid);
         self.peer_volumes.insert(key, gain.clamp(0.0, 2.0));
+        let _ = self.save();
+    }
+
+    pub fn share_bitrate_mode(&self) -> StreamBitrateMode {
+        StreamBitrateMode::from_option(self.share_bitrate_bps)
+    }
+
+    pub fn set_share_bitrate_mode(&mut self, mode: StreamBitrateMode) {
+        self.share_bitrate_bps = mode.to_option();
         let _ = self.save();
     }
 
@@ -411,6 +425,17 @@ mod tests {
         assert_eq!(
             format!("{:?}", legacy_decoded.jitter_profile),
             format!("{:?}", JitterProfile::default())
+        );
+        assert_eq!(legacy_decoded.share_bitrate_bps, None);
+        assert_eq!(legacy_decoded.share_bitrate_mode(), StreamBitrateMode::Auto);
+
+        cfg.share_bitrate_bps = Some(20_000_000);
+        let encoded_manual = toml::to_string_pretty(&cfg).unwrap();
+        let decoded_manual: AppConfig = toml::from_str(&encoded_manual).unwrap();
+        assert_eq!(decoded_manual.share_bitrate_bps, Some(20_000_000));
+        assert_eq!(
+            decoded_manual.share_bitrate_mode(),
+            StreamBitrateMode::Manual(20_000_000)
         );
     }
 }
