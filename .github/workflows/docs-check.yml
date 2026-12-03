@@ -1,0 +1,33 @@
+name: Docs & Marketing Claims Check
+
+on:
+  push:
+    paths:
+      - 'site/**'
+      - 'README.md'
+      - 'docs/**'
+      - 'scripts/check_claims.py'
+      - 'scripts/check_media.py'
+      - '.github/workflows/docs-check.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'README.md'
+      - 'docs/**'
+      - 'scripts/check_claims.py'
+      - 'scripts/check_media.py'
+      - '.github/workflows/docs-check.yml'
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify claims against site/facts.json
+        run: python3 scripts/check_claims.py
+      - name: Audit media assets and weight budgets
+        run: python3 scripts/check_media.py

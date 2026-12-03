@@ -1,0 +1,452 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03",
+  "project": {
+    "version": {
+      "value": "1.10",
+      "source": "MANUAL: GitHub Releases auto-incremented v1.10 (Cargo.toml workspace version is 1.0.0; build.rs embeds SQUADAIR_VERSION)",
+      "status": "MANUAL"
+    },
+    "cargo_workspace_version": {
+      "value": "1.0.0",
+      "source": "Cargo.toml:13",
+      "status": "VERIFIED"
+    },
+    "license": {
+      "value": "AGPL-3.0-only",
+      "source": "Cargo.toml:15",
+      "status": "VERIFIED"
+    },
+    "crates_count": {
+      "value": 6,
+      "source": "Cargo.toml:3-10",
+      "status": "VERIFIED"
+    },
+    "rust_tests_passed": {
+      "value": 184,
+      "source": "cargo test --workspace --locked -- --test-threads=1",
+      "status": "VERIFIED"
+    },
+    "android_unit_tests_count": {
+      "value": 46,
+      "source": "android/app/src/test/",
+      "status": "VERIFIED"
+    },
+    "app_languages_count": {
+      "value": 10,
+      "source": "crates/squad-client/src/i18n.rs:8-45",
+      "status": "VERIFIED"
+    },
+    "site_languages_count": {
+      "value": 5,
+      "source": "site/assets/js/i18n.js:4",
+      "status": "VERIFIED"
+    }
+  },
+  "protocol": {
+    "max_udp_payload_bytes": {
+      "value": 1200,
+      "source": "crates/squad-proto/src/packet.rs:13",
+      "status": "VERIFIED"
+    },
+    "max_room_peers": {
+      "value": 10,
+      "source": "crates/squad-proto/src/packet.rs:10",
+      "status": "VERIFIED"
+    },
+    "replay_window_packets": {
+      "value": 128,
+      "source": "crates/squad-proto/src/crypto.rs:93",
+      "status": "VERIFIED"
+    },
+    "large_replay_window_packets": {
+      "value": 2048,
+      "source": "crates/squad-proto/src/crypto.rs:145",
+      "status": "VERIFIED"
+    },
+    "aead": {
+      "value": "ChaCha20-Poly1305",
+      "source": "crates/squad-proto/src/crypto.rs:2",
+      "status": "VERIFIED"
+    },
+    "kdf": {
+      "value": "BLAKE3",
+      "source": "crates/squad-proto/src/crypto.rs:18",
+      "status": "VERIFIED"
+    },
+    "pake": {
+      "value": "SPAKE2 (Ed25519Group)",
+      "source": "crates/squad-core/src/crypto_identity.rs:7,270",
+      "status": "VERIFIED"
+    },
+    "friend_key_exchange": {
+      "value": "X25519 (Dual DH)",
+      "source": "crates/squad-core/src/crypto_identity.rs:171-181",
+      "status": "VERIFIED"
+    },
+    "p2p_header_bytes": {
+      "value": 18,
+      "source": "crates/squad-proto/src/packet.rs:14",
+      "status": "VERIFIED"
+    },
+    "aead_tag_bytes": {
+      "value": 16,
+      "source": "crates/squad-proto/src/crypto.rs:7",
+      "status": "VERIFIED"
+    },
+    "uri_scheme": {
+      "value": "squad://",
+      "source": "crates/squad-proto/src/invite.rs:4",
+      "status": "VERIFIED"
+    },
+    "max_chat_text_bytes": {
+      "value": 900,
+      "source": "crates/squad-proto/src/packet.rs:15",
+      "status": "VERIFIED"
+    },
+    "blob_chunk_bytes": {
+      "value": 1024,
+      "source": "crates/squad-proto/src/packet.rs:17",
+      "status": "VERIFIED"
+    },
+    "inline_image_max_kib": {
+      "value": 200,
+      "source": "crates/squad-proto/src/packet.rs:18",
+      "status": "VERIFIED"
+    },
+    "max_download_file_mib": {
+      "value": 512,
+      "source": "crates/squad-core/src/net/transfer.rs:26",
+      "status": "VERIFIED"
+    },
+    "max_avatar_kib": {
+      "value": 64,
+      "source": "crates/squad-core/src/avatar_core.rs:8",
+      "status": "VERIFIED"
+    },
+    "avatar_prune_days": {
+      "value": 30,
+      "source": "crates/squad-core/src/avatar_core.rs:9",
+      "status": "VERIFIED"
+    },
+    "history_limit_messages": {
+      "value": 30,
+      "source": "crates/squad-core/src/net/transfer.rs:15",
+      "status": "VERIFIED"
+    },
+    "max_friends": {
+      "value": 256,
+      "source": "crates/squad-core/src/crypto_identity.rs:21",
+      "status": "VERIFIED"
+    }
+  },
+  "coordinator": {
+    "default_server": {
+      "value": "rv.squadair.app",
+      "source": "crates/squad-core/src/config.rs:13",
+      "status": "VERIFIED"
+    },
+    "udp_port": {
+      "value": 3478,
+      "source": "crates/squad-rendezvous/src/main.rs:17",
+      "status": "VERIFIED"
+    },
+    "lan_discovery_udp_port": {
+      "value": 3479,
+      "source": "crates/squad-proto/src/packet.rs:31",
+      "status": "VERIFIED"
+    },
+    "room_peer_ttl_secs": {
+      "value": 6,
+      "source": "crates/squad-rendezvous/src/lib.rs:17",
+      "status": "VERIFIED"
+    },
+    "presence_ttl_secs": {
+      "value": 15,
+      "source": "crates/squad-rendezvous/src/state.rs:18",
+      "status": "VERIFIED"
+    },
+    "short_code_ttl_secs": {
+      "value": 600,
+      "source": "crates/squad-rendezvous/src/state.rs:20-21",
+      "status": "VERIFIED"
+    },
+    "rate_limit_bucket_ttl_secs": {
+      "value": 60,
+      "source": "crates/squad-rendezvous/src/state.rs:15",
+      "status": "VERIFIED"
+    },
+    "signaling_rate_limit_pps": {
+      "value": 30,
+      "source": "crates/squad-rendezvous/src/state.rs:11",
+      "status": "VERIFIED"
+    },
+    "signaling_burst_packets": {
+      "value": 45,
+      "source": "crates/squad-rendezvous/src/state.rs:12",
+      "status": "VERIFIED"
+    },
+    "relay_rate_limit_pps": {
+      "value": 150,
+      "source": "crates/squad-rendezvous/src/state.rs:13",
+      "status": "VERIFIED"
+    },
+    "relay_max_datagram_bytes": {
+      "value": 320,
+      "source": "crates/squad-rendezvous/src/lib.rs:18",
+      "status": "VERIFIED"
+    },
+    "short_code_max_fails": {
+      "value": 5,
+      "source": "crates/squad-rendezvous/src/state.rs:24",
+      "status": "VERIFIED"
+    },
+    "short_code_block_secs": {
+      "value": 60,
+      "source": "crates/squad-rendezvous/src/state.rs:25",
+      "status": "VERIFIED"
+    },
+    "max_active_rooms": {
+      "value": 4096,
+      "source": "crates/squad-rendezvous/src/state.rs:16",
+      "status": "VERIFIED"
+    }
+  },
+  "dsp": {
+    "sample_rate_hz": {
+      "value": 48000,
+      "source": "crates/squad-dsp/src/lib.rs:30",
+      "status": "VERIFIED"
+    },
+    "frame_ms": {
+      "value": 10,
+      "source": "crates/squad-dsp/src/lib.rs:33",
+      "status": "VERIFIED"
+    },
+    "frame_samples": {
+      "value": 480,
+      "source": "crates/squad-dsp/src/lib.rs:33",
+      "status": "VERIFIED"
+    },
+    "opus_bitrates_kbps": {
+      "value": [24, 40, 64, 96],
+      "source": "crates/squad-client/src/ui/settings.rs:498-503",
+      "status": "VERIFIED"
+    },
+    "opus_default_bitrate_kbps": {
+      "value": 40,
+      "source": "crates/squad-core/src/config.rs:112",
+      "status": "VERIFIED"
+    },
+    "stream_audio_bitrate_kbps": {
+      "value": 96,
+      "source": "crates/squad-dsp/src/engine.rs:1472",
+      "status": "VERIFIED"
+    },
+    "jitter_profiles_ms": {
+      "value": [10, 20, 30, 50],
+      "source": "crates/squad-dsp/src/jitter.rs:9-55",
+      "status": "VERIFIED"
+    },
+    "jitter_default_ms": {
+      "value": 30,
+      "source": "crates/squad-dsp/src/jitter.rs:12-13",
+      "status": "VERIFIED"
+    }
+  },
+  "video": {
+    "codec_architecture": {
+      "value": "CPU 4-lane JPEG-stripe and 64x64 dirty-tile codec with interleaved 5+1 XOR-FEC",
+      "source": "crates/squad-video/src/codec.rs:511-1006, crates/squad-video/src/packetizer.rs:5-7",
+      "status": "VERIFIED"
+    },
+    "resolutions": {
+      "value": ["720p", "1080p", "Native"],
+      "source": "crates/squad-video/src/capture.rs:49-84",
+      "status": "VERIFIED"
+    },
+    "fps_options": {
+      "value": [30, 60],
+      "source": "crates/squad-video/src/capture.rs:88-97",
+      "status": "VERIFIED"
+    },
+    "bitrate_presets_mbps": {
+      "value": [8, 12, 20, 30],
+      "source": "crates/squad-video/src/capture.rs:130",
+      "status": "VERIFIED"
+    },
+    "stream_tree_direct_fanout": {
+      "value": 2,
+      "source": "crates/squad-core/src/net/stream_tree.rs:5",
+      "status": "VERIFIED"
+    },
+    "stream_tree_relay_fanout": {
+      "value": 2,
+      "source": "crates/squad-core/src/net/stream_tree.rs:6",
+      "status": "VERIFIED"
+    }
+  },
+  "defaults": {
+    "hotkey_ptm": {
+      "value": "KeyV",
+      "source": "crates/squad-core/src/config.rs:107",
+      "status": "VERIFIED"
+    },
+    "hotkey_ptt": {
+      "value": "CapsLock",
+      "source": "crates/squad-core/src/config.rs:108",
+      "status": "VERIFIED"
+    },
+    "hotkey_toggle_mute": {
+      "value": "F9",
+      "source": "crates/squad-core/src/config.rs:109",
+      "status": "VERIFIED"
+    },
+    "hotkey_deafen": {
+      "value": "F10",
+      "source": "crates/squad-core/src/config.rs:110",
+      "status": "VERIFIED"
+    },
+    "overlay_default_opacity_pct": {
+      "value": 82,
+      "source": "crates/squad-core/src/config.rs:121",
+      "status": "VERIFIED"
+    }
+  },
+  "artifacts": {
+    "macos_client_binary_mib": {
+      "value": 28.1,
+      "source": "cargo build --release --locked (aarch64-apple-darwin: 29,477,376 B)",
+      "status": "VERIFIED"
+    },
+    "macos_pkg_mib": {
+      "value": 11.7,
+      "source": "dist/SquadAir-Installer-macos-arm64.pkg (12,254,693 B)",
+      "status": "VERIFIED"
+    },
+    "windows_setup_exe_mib": {
+      "value": 35.5,
+      "source": "dist/SquadAir-Setup-windows-x86_64.exe (37,214,208 B)",
+      "status": "VERIFIED"
+    },
+    "android_apk_mib": {
+      "value": 14.2,
+      "source": "dist/SquadAir-android-arm64.apk (14,847,422 B)",
+      "status": "VERIFIED"
+    },
+    "rendezvous_binary_mib": {
+      "value": 1.8,
+      "source": "cargo build --release --locked (aarch64-apple-darwin: 1,836,640 B)",
+      "status": "VERIFIED"
+    }
+  },
+  "benchmarks": {
+    "test_machine": {
+      "value": "AMD Ryzen 7 7700 (limited to 4 threads), 8 GB DDR5, AMD Radeon R9 290X, Windows 11 Pro 25H2",
+      "source": "MANUAL + bench/*.json",
+      "status": "MANUAL"
+    },
+    "game_and_conditions": {
+      "value": "CS2 (1280x960 all low), active 2-person voice call, no screen share, CapFrameX",
+      "source": "MANUAL + bench/*.json",
+      "status": "MANUAL"
+    },
+    "squadair_version_tested": {
+      "value": "1.10",
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "discord_version_tested": {
+      "value": "1.0.9270",
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "squadair_tray_ram_mb": {
+      "value": 7.2,
+      "source": "MANUAL: Windows Task Manager working set, minimized to tray, trimming active, active 2-person voice call, no screen share",
+      "status": "MANUAL"
+    },
+    "squadair_tray_cpu_pct": {
+      "value": 0.8,
+      "source": "MANUAL: Windows Task Manager snapshot, in-game, active 2-person voice call, no screen share",
+      "status": "MANUAL"
+    },
+    "discord_ram_mb": {
+      "value": 865,
+      "source": "MANUAL: Windows Task Manager (6-process group; +2.6 and +3.2 MB System Helper), active 2-person voice call, no screen share",
+      "status": "MANUAL"
+    },
+    "discord_cpu_pct": {
+      "value": 3.8,
+      "source": "MANUAL: Windows Task Manager snapshot, in-game, active 2-person voice call, no screen share",
+      "status": "MANUAL"
+    },
+    "cs2_baseline_avg_fps": {
+      "value": 269.3,
+      "source": "MANUAL + bench/CapFrameX-cs2.exe-2026-12-01T055808.json (n=1)",
+      "status": "MANUAL"
+    },
+    "cs2_baseline_1pct_low_avg": {
+      "value": 142.6,
+      "source": "MANUAL (CapFrameX GUI, n=1)",
+      "status": "MANUAL"
+    },
+    "cs2_discord_mean_avg_fps": {
+      "value": 248.4,
+      "source": "MANUAL + bench/*.json (249.1 / 247.6, n=2, -7.8% vs baseline)",
+      "status": "MANUAL"
+    },
+    "cs2_discord_mean_1pct_low_avg": {
+      "value": 131.9,
+      "source": "MANUAL (135.0 / 128.7, n=2, -7.5% vs baseline)",
+      "status": "MANUAL"
+    },
+    "cs2_squadair_mean_avg_fps": {
+      "value": 250.7,
+      "source": "MANUAL + bench/*.json (250.7 / 250.6, n=2, -6.9% vs baseline)",
+      "status": "MANUAL"
+    },
+    "cs2_squadair_mean_1pct_low_avg": {
+      "value": 133.0,
+      "source": "MANUAL (134.8 / 131.1, n=2, -6.8% vs baseline)",
+      "status": "MANUAL"
+    }
+  },
+  "links": {
+    "site_url": {
+      "value": "https://squadair.app/",
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "support_email": {
+      "value": "support@squadair.app",
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "security_email": {
+      "value": "security@squadair.app",
+      "source": "site/.well-known/security.txt:1",
+      "status": "VERIFIED"
+    },
+    "alternativeto_url": {
+      "value": "https://alternativeto.net/software/squadair/",
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "ms_store_product_id": {
+      "value": "9PH8NXTQMC73",
+      "source": ".github/workflows/release.yml:377",
+      "status": "VERIFIED"
+    },
+    "ms_store_price_usd": {
+      "value": 1.99,
+      "source": "MANUAL",
+      "status": "MANUAL"
+    },
+    "competitors_last_verified": {
+      "value": "2026-12-03",
+      "source": "Public documentation check (Discord, TeamSpeak 6, Mumble, Element)",
+      "status": "MANUAL"
+    }
+  }
+}
