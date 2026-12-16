@@ -66,10 +66,16 @@ impl StreamResolution {
         let w = src_w.max(2);
         let h = src_h.max(2);
 
-        let (max_w, max_h) = match self {
+        let (base_w, base_h) = match self {
             StreamResolution::R720p => (1280u32, 720u32),
             StreamResolution::R1080p => (1920u32, 1080u32),
             StreamResolution::Native => return (align_even(w), align_even(h)),
+        };
+
+        let (max_w, max_h) = if h > w {
+            (base_h, base_w)
+        } else {
+            (base_w, base_h)
         };
 
         if w <= max_w && h <= max_h {
@@ -277,6 +283,35 @@ fn align_even(val: u32) -> u32 {
 }
 
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum FrameRotation {
+    #[default]
+    Identity,
+    Rotate90,
+    Rotate180,
+    Rotate270,
+}
+
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[inline]
+fn rotated_src_offset(
+    lx: usize,
+    ly: usize,
+    src_stride: usize,
+    src_w: usize,
+    src_h: usize,
+    rotation: FrameRotation,
+) -> usize {
+    let (sx, sy) = match rotation {
+        FrameRotation::Identity => (lx, ly),
+        FrameRotation::Rotate90 => (ly, src_h - 1 - lx),
+        FrameRotation::Rotate180 => (src_w - 1 - lx, src_h - 1 - ly),
+        FrameRotation::Rotate270 => (src_w - 1 - ly, lx),
+    };
+    sy * src_stride + sx * 4
+}
+
+#[cfg(test)]
 pub(crate) fn scale_bgra_to_rgba_filtered(
     src_bytes: &[u8],
     src_stride: usize,
@@ -286,75 +321,172 @@ pub(crate) fn scale_bgra_to_rgba_filtered(
     dst_w: usize,
     dst_h: usize,
 ) {
+    scale_rotate_bgra_to_rgba_filtered(
+        src_bytes,
+        src_stride,
+        src_w,
+        src_h,
+        FrameRotation::Identity,
+        dst_rgba,
+        dst_w,
+        dst_h,
+    );
+}
+
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scale_rotate_bgra_to_rgba_filtered(
+    src_bytes: &[u8],
+    src_stride: usize,
+    src_w: usize,
+    src_h: usize,
+    rotation: FrameRotation,
+    dst_rgba: &mut [u8],
+    dst_w: usize,
+    dst_h: usize,
+) {
     if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
         return;
     }
-    if dst_w == src_w && dst_h == src_h {
+
+    let (log_w, log_h) = match rotation {
+        FrameRotation::Identity | FrameRotation::Rotate180 => (src_w, src_h),
+        FrameRotation::Rotate90 | FrameRotation::Rotate270 => (src_h, src_w),
+    };
+
+    if dst_w == log_w && dst_h == log_h {
         let row_bytes = dst_w * 4;
-        for y in 0..dst_h {
-            let srow = &src_bytes[y * src_stride..y * src_stride + row_bytes];
-            let drow = &mut dst_rgba[y * row_bytes..(y + 1) * row_bytes];
-            for (dst, bgra) in drow
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(srow.as_chunks::<4>().0.iter())
-            {
-                dst[0] = bgra[2];
-                dst[1] = bgra[1];
-                dst[2] = bgra[0];
-                dst[3] = 255;
+        if rotation == FrameRotation::Identity {
+            for y in 0..dst_h {
+                let srow = &src_bytes[y * src_stride..y * src_stride + row_bytes];
+                let drow = &mut dst_rgba[y * row_bytes..(y + 1) * row_bytes];
+                for (dst, bgra) in drow
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(srow.as_chunks::<4>().0.iter())
+                {
+                    dst[0] = bgra[2];
+                    dst[1] = bgra[1];
+                    dst[2] = bgra[0];
+                    dst[3] = 255;
+                }
+            }
+            return;
+        }
+
+        for dy in 0..dst_h {
+            let drow = &mut dst_rgba[dy * row_bytes..(dy + 1) * row_bytes];
+            for dx in 0..dst_w {
+                let soff = rotated_src_offset(dx, dy, src_stride, src_w, src_h, rotation);
+                let doff = dx * 4;
+                drow[doff] = src_bytes[soff + 2];
+                drow[doff + 1] = src_bytes[soff + 1];
+                drow[doff + 2] = src_bytes[soff];
+                drow[doff + 3] = 255;
             }
         }
         return;
     }
 
-    // 8-bit fixed-point bilinear interpolation with center-aligned sampling.
+    // 8-bit fixed-point bilinear interpolation with center-aligned sampling in upright space.
     let mut x_map: Vec<(usize, usize, u32)> = Vec::with_capacity(dst_w);
-    let x_scale = ((src_w as u64) << 16) / (dst_w as u64);
+    let x_scale = ((log_w as u64) << 16) / (dst_w as u64);
     for dx in 0..dst_w {
         let pos = ((dx as u64 * x_scale) + (x_scale >> 1)).saturating_sub(1 << 15);
-        let x0 = ((pos >> 16) as usize).min(src_w - 1);
-        let x1 = (x0 + 1).min(src_w - 1);
+        let x0 = ((pos >> 16) as usize).min(log_w - 1);
+        let x1 = (x0 + 1).min(log_w - 1);
         let fx = ((pos >> 8) & 0xFF) as u32;
-        x_map.push((x0 * 4, x1 * 4, fx));
+        x_map.push((x0, x1, fx));
     }
 
-    let y_scale = ((src_h as u64) << 16) / (dst_h as u64);
+    let y_scale = ((log_h as u64) << 16) / (dst_h as u64);
+    if rotation == FrameRotation::Identity {
+        for dy in 0..dst_h {
+            let pos = ((dy as u64 * y_scale) + (y_scale >> 1)).saturating_sub(1 << 15);
+            let y0 = ((pos >> 16) as usize).min(log_h - 1);
+            let y1 = (y0 + 1).min(log_h - 1);
+            let fy = ((pos >> 8) & 0xFF) as u32;
+            let inv_fy = 256 - fy;
+
+            let row0 = &src_bytes[y0 * src_stride..];
+            let row1 = &src_bytes[y1 * src_stride..];
+            let drow = &mut dst_rgba[dy * dst_w * 4..(dy + 1) * dst_w * 4];
+
+            for (dx, &(x0, x1, fx)) in x_map.iter().enumerate() {
+                let x0_off = x0 * 4;
+                let x1_off = x1 * 4;
+                let inv_fx = 256 - fx;
+                let w00 = inv_fx * inv_fy;
+                let w10 = fx * inv_fy;
+                let w01 = inv_fx * fy;
+                let w11 = fx * fy;
+
+                let b = (u32::from(row0[x0_off]) * w00
+                    + u32::from(row0[x1_off]) * w10
+                    + u32::from(row1[x0_off]) * w01
+                    + u32::from(row1[x1_off]) * w11
+                    + 32_768)
+                    >> 16;
+                let g = (u32::from(row0[x0_off + 1]) * w00
+                    + u32::from(row0[x1_off + 1]) * w10
+                    + u32::from(row1[x0_off + 1]) * w01
+                    + u32::from(row1[x1_off + 1]) * w11
+                    + 32_768)
+                    >> 16;
+                let r = (u32::from(row0[x0_off + 2]) * w00
+                    + u32::from(row0[x1_off + 2]) * w10
+                    + u32::from(row1[x0_off + 2]) * w01
+                    + u32::from(row1[x1_off + 2]) * w11
+                    + 32_768)
+                    >> 16;
+
+                let didx = dx * 4;
+                drow[didx] = r as u8;
+                drow[didx + 1] = g as u8;
+                drow[didx + 2] = b as u8;
+                drow[didx + 3] = 255;
+            }
+        }
+        return;
+    }
+
     for dy in 0..dst_h {
         let pos = ((dy as u64 * y_scale) + (y_scale >> 1)).saturating_sub(1 << 15);
-        let y0 = ((pos >> 16) as usize).min(src_h - 1);
-        let y1 = (y0 + 1).min(src_h - 1);
+        let y0 = ((pos >> 16) as usize).min(log_h - 1);
+        let y1 = (y0 + 1).min(log_h - 1);
         let fy = ((pos >> 8) & 0xFF) as u32;
         let inv_fy = 256 - fy;
 
-        let row0 = &src_bytes[y0 * src_stride..];
-        let row1 = &src_bytes[y1 * src_stride..];
         let drow = &mut dst_rgba[dy * dst_w * 4..(dy + 1) * dst_w * 4];
-
-        for (dx, &(x0_off, x1_off, fx)) in x_map.iter().enumerate() {
+        for (dx, &(x0, x1, fx)) in x_map.iter().enumerate() {
             let inv_fx = 256 - fx;
             let w00 = inv_fx * inv_fy;
             let w10 = fx * inv_fy;
             let w01 = inv_fx * fy;
             let w11 = fx * fy;
 
-            let b = (u32::from(row0[x0_off]) * w00
-                + u32::from(row0[x1_off]) * w10
-                + u32::from(row1[x0_off]) * w01
-                + u32::from(row1[x1_off]) * w11
+            let p00 = rotated_src_offset(x0, y0, src_stride, src_w, src_h, rotation);
+            let p10 = rotated_src_offset(x1, y0, src_stride, src_w, src_h, rotation);
+            let p01 = rotated_src_offset(x0, y1, src_stride, src_w, src_h, rotation);
+            let p11 = rotated_src_offset(x1, y1, src_stride, src_w, src_h, rotation);
+
+            let b = (u32::from(src_bytes[p00]) * w00
+                + u32::from(src_bytes[p10]) * w10
+                + u32::from(src_bytes[p01]) * w01
+                + u32::from(src_bytes[p11]) * w11
                 + 32_768)
                 >> 16;
-            let g = (u32::from(row0[x0_off + 1]) * w00
-                + u32::from(row0[x1_off + 1]) * w10
-                + u32::from(row1[x0_off + 1]) * w01
-                + u32::from(row1[x1_off + 1]) * w11
+            let g = (u32::from(src_bytes[p00 + 1]) * w00
+                + u32::from(src_bytes[p10 + 1]) * w10
+                + u32::from(src_bytes[p01 + 1]) * w01
+                + u32::from(src_bytes[p11 + 1]) * w11
                 + 32_768)
                 >> 16;
-            let r = (u32::from(row0[x0_off + 2]) * w00
-                + u32::from(row0[x1_off + 2]) * w10
-                + u32::from(row1[x0_off + 2]) * w01
-                + u32::from(row1[x1_off + 2]) * w11
+            let r = (u32::from(src_bytes[p00 + 2]) * w00
+                + u32::from(src_bytes[p10 + 2]) * w10
+                + u32::from(src_bytes[p01 + 2]) * w01
+                + u32::from(src_bytes[p11 + 2]) * w11
                 + 32_768)
                 >> 16;
 
@@ -925,7 +1057,7 @@ mod macos_impl {
 
 #[cfg(target_os = "windows")]
 mod windows_impl {
-    use super::{CaptureTarget, RawRgbaFrame};
+    use super::{CaptureTarget, FrameRotation, RawRgbaFrame};
     use std::ffi::c_void;
     use std::mem::size_of;
     use std::path::Path;
@@ -939,11 +1071,15 @@ mod windows_impl {
         D3D11_MAP_READ, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
     };
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+    use windows::Win32::Graphics::Dxgi::Common::{
+        DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION, DXGI_MODE_ROTATION_ROTATE180,
+        DXGI_MODE_ROTATION_ROTATE270, DXGI_MODE_ROTATION_ROTATE90, DXGI_MODE_ROTATION_UNSPECIFIED,
+        DXGI_SAMPLE_DESC,
+    };
     use windows::Win32::Graphics::Dxgi::{
         CreateDXGIFactory1, IDXGIAdapter, IDXGIFactory1, IDXGIOutput1, IDXGIOutputDuplication,
-        IDXGIResource, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO,
-        DXGI_OUTPUT_DESC,
+        IDXGIResource, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_DESC,
+        DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTPUT_DESC,
     };
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC,
@@ -1145,8 +1281,18 @@ mod windows_impl {
         }
     }
 
+    fn dxgi_mode_rotation_to_frame(rot: DXGI_MODE_ROTATION) -> FrameRotation {
+        match rot {
+            DXGI_MODE_ROTATION_ROTATE90 => FrameRotation::Rotate90,
+            DXGI_MODE_ROTATION_ROTATE180 => FrameRotation::Rotate180,
+            DXGI_MODE_ROTATION_ROTATE270 => FrameRotation::Rotate270,
+            _ => FrameRotation::Identity,
+        }
+    }
+
     struct DxgiDuplicator {
         monitor_id: u64,
+        rotation: FrameRotation,
         device: ID3D11Device,
         context: ID3D11DeviceContext,
         dupl: IDXGIOutputDuplication,
@@ -1207,8 +1353,17 @@ mod windows_impl {
                     let Ok(dupl) = output1.DuplicateOutput(&device) else {
                         continue;
                     };
+                    let mut dupl_desc = DXGI_OUTDUPL_DESC::default();
+                    dupl.GetDesc(&mut dupl_desc);
+                    let raw_rot = if dupl_desc.Rotation == DXGI_MODE_ROTATION_UNSPECIFIED {
+                        desc.Rotation
+                    } else {
+                        dupl_desc.Rotation
+                    };
+                    let rotation = dxgi_mode_rotation_to_frame(raw_rot);
                     return Some(Self {
                         monitor_id,
+                        rotation,
                         device,
                         context,
                         dupl,
@@ -1334,11 +1489,12 @@ mod windows_impl {
             let sw = src_w as usize;
             let sh = src_h as usize;
 
-            super::scale_bgra_to_rgba_filtered(
+            super::scale_rotate_bgra_to_rgba_filtered(
                 src_bytes,
                 pitch,
                 sw,
                 sh,
+                self.rotation,
                 &mut self.cached_rgba,
                 dw,
                 dh,
@@ -1718,5 +1874,167 @@ mod tests {
                 "filtered 2x downscale of checkerboard must average to mid-gray, got {px:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_rotate_bgra_to_rgba_exact_90_180_270() {
+        // 3x2 landscape BGRA source:
+        // row 0: [Red(0,0),   Green(1,0), Blue(2,0)]
+        // row 1: [Yellow(0,1), Cyan(1,1), Magenta(2,1)]
+        let rgb_src: [[[u8; 3]; 3]; 2] = [
+            [[255, 0, 0], [0, 255, 0], [0, 0, 255]],
+            [[255, 255, 0], [0, 255, 255], [255, 0, 255]],
+        ];
+        let stride = 3 * 4 + 4; // include row padding to test non-packed RowPitch
+        let mut bgra = vec![0u8; stride * 2];
+        for (y, row) in rgb_src.iter().enumerate() {
+            for (x, &[r, g, b]) in row.iter().enumerate() {
+                let off = y * stride + x * 4;
+                bgra[off] = b;
+                bgra[off + 1] = g;
+                bgra[off + 2] = r;
+                bgra[off + 3] = 255;
+            }
+        }
+
+        let px_at = |buf: &[u8], w: usize, x: usize, y: usize| -> [u8; 4] {
+            let o = (y * w + x) * 4;
+            [buf[o], buf[o + 1], buf[o + 2], buf[o + 3]]
+        };
+
+        // Rotate90 (90 deg CW): 3x2 -> 2x3
+        // (0,0)=Yellow, (1,0)=Red
+        // (0,1)=Cyan,   (1,1)=Green
+        // (0,2)=Magenta,(1,2)=Blue
+        let mut out90 = vec![0u8; 2 * 3 * 4];
+        scale_rotate_bgra_to_rgba_filtered(
+            &bgra,
+            stride,
+            3,
+            2,
+            FrameRotation::Rotate90,
+            &mut out90,
+            2,
+            3,
+        );
+        assert_eq!(px_at(&out90, 2, 0, 0), [255, 255, 0, 255]);
+        assert_eq!(px_at(&out90, 2, 1, 0), [255, 0, 0, 255]);
+        assert_eq!(px_at(&out90, 2, 0, 1), [0, 255, 255, 255]);
+        assert_eq!(px_at(&out90, 2, 1, 1), [0, 255, 0, 255]);
+        assert_eq!(px_at(&out90, 2, 0, 2), [255, 0, 255, 255]);
+        assert_eq!(px_at(&out90, 2, 1, 2), [0, 0, 255, 255]);
+
+        // Rotate180: 3x2 -> 3x2
+        // row 0: [Magenta, Cyan, Yellow]
+        // row 1: [Blue, Green, Red]
+        let mut out180 = vec![0u8; 3 * 2 * 4];
+        scale_rotate_bgra_to_rgba_filtered(
+            &bgra,
+            stride,
+            3,
+            2,
+            FrameRotation::Rotate180,
+            &mut out180,
+            3,
+            2,
+        );
+        assert_eq!(px_at(&out180, 3, 0, 0), [255, 0, 255, 255]);
+        assert_eq!(px_at(&out180, 3, 1, 0), [0, 255, 255, 255]);
+        assert_eq!(px_at(&out180, 3, 2, 0), [255, 255, 0, 255]);
+        assert_eq!(px_at(&out180, 3, 0, 1), [0, 0, 255, 255]);
+        assert_eq!(px_at(&out180, 3, 1, 1), [0, 255, 0, 255]);
+        assert_eq!(px_at(&out180, 3, 2, 1), [255, 0, 0, 255]);
+
+        // Rotate270 (270 deg CW / 90 deg CCW): 3x2 -> 2x3
+        // (0,0)=Blue,  (1,0)=Magenta
+        // (0,1)=Green, (1,1)=Cyan
+        // (0,2)=Red,   (1,2)=Yellow
+        let mut out270 = vec![0u8; 2 * 3 * 4];
+        scale_rotate_bgra_to_rgba_filtered(
+            &bgra,
+            stride,
+            3,
+            2,
+            FrameRotation::Rotate270,
+            &mut out270,
+            2,
+            3,
+        );
+        assert_eq!(px_at(&out270, 2, 0, 0), [0, 0, 255, 255]);
+        assert_eq!(px_at(&out270, 2, 1, 0), [255, 0, 255, 255]);
+        assert_eq!(px_at(&out270, 2, 0, 1), [0, 255, 0, 255]);
+        assert_eq!(px_at(&out270, 2, 1, 1), [0, 255, 255, 255]);
+        assert_eq!(px_at(&out270, 2, 0, 2), [255, 0, 0, 255]);
+        assert_eq!(px_at(&out270, 2, 1, 2), [255, 255, 0, 255]);
+    }
+
+    #[test]
+    fn test_rotate_bgra_to_rgba_scaled_preserves_upright_quadrants() {
+        // 4x2 landscape BGRA: left half (x<2) red, right half (x>=2) blue.
+        // After Rotate90 (4x2 -> 2x4 -> scaled to 2x2): top half red, bottom half blue.
+        let mut bgra = vec![0u8; 4 * 2 * 4];
+        for y in 0..2 {
+            for x in 0..4 {
+                let off = (y * 4 + x) * 4;
+                if x < 2 {
+                    bgra[off] = 0;
+                    bgra[off + 1] = 0;
+                    bgra[off + 2] = 255;
+                } else {
+                    bgra[off] = 255;
+                    bgra[off + 1] = 0;
+                    bgra[off + 2] = 0;
+                }
+                bgra[off + 3] = 255;
+            }
+        }
+        let mut out = vec![0u8; 2 * 2 * 4];
+        scale_rotate_bgra_to_rgba_filtered(
+            &bgra,
+            4 * 4,
+            4,
+            2,
+            FrameRotation::Rotate90,
+            &mut out,
+            2,
+            2,
+        );
+        // Top row (y=0) must be red; bottom row (y=1) must be blue.
+        assert_eq!(&out[0..4], &[255, 0, 0, 255]);
+        assert_eq!(&out[4..8], &[255, 0, 0, 255]);
+        assert_eq!(&out[8..12], &[0, 0, 255, 255]);
+        assert_eq!(&out[12..16], &[0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn test_portrait_target_dimensions_orient_bounding_box() {
+        assert_eq!(
+            StreamResolution::R1080p.target_dimensions(1080, 1920),
+            (1080, 1920)
+        );
+        assert_eq!(
+            StreamResolution::R720p.target_dimensions(1080, 1920),
+            (720, 1280)
+        );
+        assert_eq!(
+            StreamResolution::R1080p.target_dimensions(1440, 2560),
+            (1080, 1920)
+        );
+        assert_eq!(
+            StreamResolution::R720p.target_dimensions(1440, 2560),
+            (720, 1280)
+        );
+        assert_eq!(
+            StreamResolution::Native.target_dimensions(1080, 1920),
+            (1080, 1920)
+        );
+        assert_eq!(
+            StreamResolution::R1080p.target_dimensions(1920, 1080),
+            (1920, 1080)
+        );
+        assert_eq!(
+            StreamResolution::R720p.target_dimensions(1920, 1080),
+            (1280, 720)
+        );
     }
 }
