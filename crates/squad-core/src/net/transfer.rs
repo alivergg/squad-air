@@ -18,13 +18,16 @@ use tracing::{debug, info};
 
 const HISTORY_LIMIT: usize = 30;
 const RETRY_INTERVAL: Duration = Duration::from_millis(250);
-const MAX_RETRIES: u8 = 20;
-const DELIVERY_MAX_AGE: Duration = Duration::from_secs(5);
+const MAX_RETRIES: u8 = 40;
+const DELIVERY_MAX_AGE: Duration = Duration::from_secs(10);
+const HISTORY_SYNC_RETRIES: u8 = 10;
+const HISTORY_SYNC_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+const HISTORY_SYNC_CACHE_TTL: Duration = Duration::from_secs(10);
 const CHUNK_REQ_INTERVAL: Duration = Duration::from_millis(40);
 const WINDOW_RETRY_COOLDOWN: Duration = Duration::from_millis(160);
 const QOS_MAX_CHUNKS_PER_TICK: usize = 15;
 const MAX_OUTBOUND_CHUNK_QUEUE: usize = 4096;
-const MAX_PENDING_RELIABLE: usize = 256;
+const MAX_PENDING_RELIABLE: usize = 512;
 const MAX_ACTIVE_DOWNLOADS: usize = 8;
 const MAX_SEEN_MESSAGES: usize = 2048;
 const MAX_DOWNLOAD_FILE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB safety cap
@@ -264,13 +267,16 @@ struct TrackedBlob {
 }
 
 pub struct SwarmChatManager {
+    session_msg_epoch: u64,
     local_msg_counter: u64,
     history: VecDeque<HistoryEntry>,
+    history_version: u64,
     seen_messages: HashSet<(ClientUuid, u64)>,
     pending_reliable: Vec<PendingReliable>,
     pending_deliveries: Vec<PendingRoomDelivery>,
-    history_sync_attempts_left: u8,
-    history_sync_next_at: Instant,
+    pending_history_sync: HashMap<PeerId, (u8, Instant)>,
+    history_sync_initiated_peers: HashSet<PeerId>,
+    history_synced_to: HashMap<PeerId, (u64, Instant)>,
     room_id: Option<RoomId>,
     room_secret: Option<[u8; 32]>,
     data_root: Option<PathBuf>,
@@ -286,14 +292,18 @@ pub struct SwarmChatManager {
 
 impl SwarmChatManager {
     pub fn new() -> Self {
+        let session_msg_epoch = (rand::random::<u64>() & 0x0000_00FF_FFFF_FFFF).max(1);
         Self {
+            session_msg_epoch,
             local_msg_counter: 1,
             history: VecDeque::with_capacity(HISTORY_LIMIT),
+            history_version: 0,
             seen_messages: HashSet::new(),
             pending_reliable: Vec::new(),
             pending_deliveries: Vec::new(),
-            history_sync_attempts_left: MAX_RETRIES,
-            history_sync_next_at: Instant::now(),
+            pending_history_sync: HashMap::new(),
+            history_sync_initiated_peers: HashSet::new(),
+            history_synced_to: HashMap::new(),
             room_id: None,
             room_secret: None,
             data_root: None,
@@ -328,7 +338,7 @@ impl SwarmChatManager {
         !self.outbound_chunks.is_empty()
             || !self.pending_deliveries.is_empty()
             || !self.pending_reliable.is_empty()
-            || self.history_sync_attempts_left > 0
+            || !self.pending_history_sync.is_empty()
             || self
                 .remote_blobs
                 .values()
@@ -487,6 +497,7 @@ impl SwarmChatManager {
                 content,
             };
             self.history.push_back(entry);
+            self.history_version = self.history_version.wrapping_add(1);
             let _ = evt_tx.send(TransferEvent::ChatItemReceived(item)).await;
         }
     }
@@ -584,10 +595,19 @@ impl SwarmChatManager {
         }
     }
 
-    fn next_msg_id(&mut self, local_peer_id: PeerId) -> u64 {
-        let seq = self.local_msg_counter & 0x0000_FFFF_FFFF_FFFF;
-        self.local_msg_counter = self.local_msg_counter.wrapping_add(1);
-        ((local_peer_id as u64) << 48) | seq
+    fn next_msg_id(&mut self, local_uuid: ClientUuid) -> u64 {
+        loop {
+            let seq = self.local_msg_counter & 0x00FF_FFFF;
+            self.local_msg_counter = self.local_msg_counter.wrapping_add(1);
+            if self.local_msg_counter & 0x00FF_FFFF == 0 {
+                self.session_msg_epoch = (rand::random::<u64>() & 0x0000_00FF_FFFF_FFFF).max(1);
+                self.local_msg_counter = 1;
+            }
+            let candidate = (self.session_msg_epoch << 24) | seq;
+            if !self.seen_messages.contains(&(local_uuid, candidate)) {
+                return candidate;
+            }
+        }
     }
 
     fn push_history(&mut self, entry: HistoryEntry) {
@@ -606,6 +626,7 @@ impl SwarmChatManager {
             list.drain(0..drop_n);
         }
         self.history = VecDeque::from(list);
+        self.history_version = self.history_version.wrapping_add(1);
         self.persist_history_to_disk();
     }
 
@@ -650,7 +671,7 @@ impl SwarmChatManager {
         if trimmed.is_empty() {
             return;
         }
-        let msg_id = self.next_msg_id(ctx.local_peer_id);
+        let msg_id = self.next_msg_id(ctx.local_uuid);
         let timestamp_ms = now_millis();
         let text_owned = trimmed.to_string();
 
@@ -708,7 +729,7 @@ impl SwarmChatManager {
         let total_size = bytes.len() as u64;
         let chunk_size = BLOB_CHUNK_SIZE as u16;
         let total_chunks = bytes.len().div_ceil(BLOB_CHUNK_SIZE) as u32;
-        let msg_id = self.next_msg_id(ctx.local_peer_id);
+        let msg_id = self.next_msg_id(ctx.local_uuid);
         let timestamp_ms = now_millis();
 
         self.local_blobs
@@ -817,7 +838,7 @@ impl SwarmChatManager {
         let blob_id: [u8; 16] = rand::random();
         let chunk_size = BLOB_CHUNK_SIZE as u16;
         let total_chunks = total_size.div_ceil(BLOB_CHUNK_SIZE as u64) as u32;
-        let msg_id = self.next_msg_id(ctx.local_peer_id);
+        let msg_id = self.next_msg_id(ctx.local_uuid);
         let timestamp_ms = now_millis();
 
         self.local_blobs.insert(
@@ -885,11 +906,25 @@ impl SwarmChatManager {
 
     pub fn remove_peer(&mut self, peer_id: PeerId) {
         self.pending_reliable.retain(|p| p.target_peer != peer_id);
+        self.pending_history_sync.remove(&peer_id);
+        self.history_sync_initiated_peers.remove(&peer_id);
+        self.history_synced_to.remove(&peer_id);
         for blob in self.remote_blobs.values_mut() {
             blob.seeders.remove(&peer_id);
         }
         self.queued_chunk_keys.retain(|&(pid, _, _)| pid != peer_id);
         self.outbound_chunks.retain(|&(pid, _, _)| pid != peer_id);
+    }
+
+    pub fn schedule_history_sync(&mut self, peer_id: PeerId) {
+        self.history_sync_initiated_peers.insert(peer_id);
+        self.pending_history_sync.insert(
+            peer_id,
+            (
+                HISTORY_SYNC_RETRIES,
+                Instant::now() + HISTORY_SYNC_RETRY_INTERVAL,
+            ),
+        );
     }
 
     pub async fn start_download(
@@ -996,17 +1031,31 @@ impl SwarmChatManager {
                 }
             }
             P2pPayload::HistorySyncReq => {
-                if self.pending_reliable.len() >= MAX_PENDING_RELIABLE
-                    || self
-                        .pending_reliable
-                        .iter()
-                        .any(|p| p.target_peer == sender_peer_id)
+                let now = Instant::now();
+                if self
+                    .pending_reliable
+                    .iter()
+                    .any(|p| p.target_peer == sender_peer_id)
                 {
                     return;
                 }
-                let now = Instant::now();
+                if self
+                    .history_synced_to
+                    .get(&sender_peer_id)
+                    .is_some_and(|&(ver, at)| {
+                        ver == self.history_version
+                            && now.duration_since(at) < HISTORY_SYNC_CACHE_TTL
+                    })
+                {
+                    return;
+                }
+                let is_server_relay = matches!(sender_addr, PeerEndpoint::Relay { .. });
                 let entries: Vec<HistoryEntry> = self.history.iter().cloned().collect();
-                for (idx, entry) in entries.into_iter().enumerate() {
+                let mut queued_idx = 0u64;
+                for entry in entries {
+                    if self.pending_reliable.len() >= MAX_PENDING_RELIABLE {
+                        break;
+                    }
                     let pkt = match entry.payload {
                         HistoryPayload::Text(text) => P2pPayload::ChatText {
                             sender_uuid: entry.sender_uuid,
@@ -1024,22 +1073,28 @@ impl SwarmChatManager {
                             chunk_size,
                             total_chunks,
                             blake3_root,
-                        } => P2pPayload::BlobOffer {
-                            sender_uuid: entry.sender_uuid,
-                            sender_nickname: entry.sender_nickname,
-                            blob_id,
-                            msg_id: entry.msg_id,
-                            timestamp_ms: entry.timestamp_ms,
-                            kind,
-                            auto_download,
-                            filename,
-                            total_size,
-                            chunk_size,
-                            total_chunks,
-                            blake3_root,
-                        },
+                        } => {
+                            if is_server_relay {
+                                continue;
+                            }
+                            P2pPayload::BlobOffer {
+                                sender_uuid: entry.sender_uuid,
+                                sender_nickname: entry.sender_nickname,
+                                blob_id,
+                                msg_id: entry.msg_id,
+                                timestamp_ms: entry.timestamp_ms,
+                                kind,
+                                auto_download,
+                                filename,
+                                total_size,
+                                chunk_size,
+                                total_chunks,
+                                blake3_root,
+                            }
+                        }
                     };
-                    let delay = Duration::from_millis((idx as u64) * 12);
+                    let delay = Duration::from_millis(queued_idx * 12);
+                    queued_idx += 1;
                     self.pending_reliable.push(PendingReliable {
                         target_peer: sender_peer_id,
                         msg_id: entry.msg_id,
@@ -1048,7 +1103,11 @@ impl SwarmChatManager {
                         next_send_at: now + delay,
                     });
                 }
-                self.announce_haves_to_peer(sender_addr, ctx).await;
+                self.history_synced_to
+                    .insert(sender_peer_id, (self.history_version, now));
+                if !is_server_relay {
+                    self.announce_haves_to_peer(sender_addr, ctx).await;
+                }
             }
             P2pPayload::BlobOffer {
                 sender_uuid,
@@ -1539,16 +1598,33 @@ impl SwarmChatManager {
             }
         }
 
-        if self.history_sync_attempts_left > 0
-            && !peer_addrs.is_empty()
-            && now >= self.history_sync_next_at
-        {
-            for &dst in peer_addrs.values() {
-                ctx.send_p2p(dst, &P2pPayload::HistorySyncReq).await;
+        for &pid in peer_addrs.keys() {
+            if self.history_sync_initiated_peers.insert(pid) {
+                self.pending_history_sync
+                    .insert(pid, (HISTORY_SYNC_RETRIES, now));
             }
-            self.history_sync_attempts_left = self.history_sync_attempts_left.saturating_sub(1);
-            self.history_sync_next_at = now + RETRY_INTERVAL;
         }
+
+        let due_sync_peers: Vec<(PeerId, PeerEndpoint)> = self
+            .pending_history_sync
+            .iter()
+            .filter_map(|(&pid, &(attempts, next_at))| {
+                if attempts > 0 && now >= next_at {
+                    peer_addrs.get(&pid).map(|&dst| (pid, dst))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for (pid, dst) in due_sync_peers {
+            ctx.send_p2p(dst, &P2pPayload::HistorySyncReq).await;
+            if let Some((attempts, next_at)) = self.pending_history_sync.get_mut(&pid) {
+                *attempts = attempts.saturating_sub(1);
+                *next_at = now + HISTORY_SYNC_RETRY_INTERVAL;
+            }
+        }
+        self.pending_history_sync
+            .retain(|_, (attempts, _)| *attempts > 0);
 
         let mut idx = 0;
         while idx < self.pending_reliable.len() {
@@ -1556,6 +1632,7 @@ impl SwarmChatManager {
             if due {
                 if self.pending_reliable[idx].retries_left == 0 {
                     let dropped = self.pending_reliable.swap_remove(idx);
+                    self.history_synced_to.remove(&dropped.target_peer);
                     debug!(
                         "Dropping unacked sync msg {} for peer {}",
                         dropped.msg_id, dropped.target_peer
@@ -1654,12 +1731,17 @@ impl SwarmChatManager {
         for &(_, addr) in connected_peers {
             ctx.send_p2p(addr, payload).await;
         }
+        let next_send_at = if ctx.local_peer_id == 0 {
+            now
+        } else {
+            now + RETRY_INTERVAL
+        };
         self.pending_deliveries.push(PendingRoomDelivery {
             msg_id,
             payload: payload.clone(),
             acked_by: HashSet::new(),
             created_at: now,
-            next_send_at: now + RETRY_INTERVAL,
+            next_send_at,
             attempts_remaining: MAX_RETRIES,
         });
     }
@@ -3402,5 +3484,315 @@ mod tests {
         let parsed = parse_json_object_array("[{\"text\":\"ok\\é\"}]");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].get("text").and_then(JsonVal::as_str), Some("oké"));
+    }
+
+    #[tokio::test]
+    async fn test_same_peer_id_rejoin_has_no_msg_id_collision_and_syncs_to_late_joiner() {
+        let invite = InviteLink::generate();
+        let cipher = RoomCipher::from_secret(&invite.secret);
+        let prefix = invite.room_prefix();
+        let tmp_root = std::env::temp_dir().join(format!(
+            "squad_air_rejoin_same_pid_{}",
+            rand::random::<u64>()
+        ));
+        let _ = fs::create_dir_all(&tmp_root);
+
+        let uuid_a: ClientUuid = [0xAA; 16];
+        let uuid_b: ClientUuid = [0xBB; 16];
+        let uuid_c: ClientUuid = [0xCC; 16];
+
+        let sock_a = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock_b = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr_a = sock_a.local_addr().unwrap();
+        let addr_b = sock_b.local_addr().unwrap();
+
+        let mut mgr_a = SwarmChatManager::new();
+        mgr_a.set_room_persistence(invite.room_id, tmp_root.clone());
+        let mut mgr_b = SwarmChatManager::new();
+
+        let (tx_a, mut rx_a) = mpsc::channel(128);
+        let (tx_b, mut rx_b) = mpsc::channel(128);
+        let mut seq_a = 1u64;
+        let mut seq_b = 1u64;
+        let mut seal_a = Vec::with_capacity(MAX_UDP_PAYLOAD);
+        let mut seal_b = Vec::with_capacity(MAX_UDP_PAYLOAD);
+
+        let ab_list = vec![(2, PeerEndpoint::Direct(addr_b))];
+        let ba_list = vec![(1, PeerEndpoint::Direct(addr_a))];
+        let mut nicks = HashMap::new();
+        nicks.insert(1, "Alpha".to_string());
+        nicks.insert(2, "Bravo".to_string());
+        nicks.insert(3, "Charlie".to_string());
+        let mut peer_uuids = HashMap::new();
+        peer_uuids.insert(1, uuid_a);
+        peer_uuids.insert(2, uuid_b);
+        peer_uuids.insert(3, uuid_c);
+
+        let mut first_session_ids = HashSet::new();
+        {
+            let mut ctx_a = TransferCtx {
+                local_peer_id: 1,
+                local_uuid: uuid_a,
+                local_nickname: "Alpha",
+                socket: &sock_a,
+                cipher: &cipher,
+                room_prefix: prefix,
+                control_seq: &mut seq_a,
+                seal_buf: &mut seal_a,
+                evt_tx: &tx_a,
+            };
+            for i in 0..20u32 {
+                mgr_a
+                    .send_chat_text(format!("Before rejoin #{i}"), &ab_list, &mut ctx_a)
+                    .await;
+            }
+        }
+        while let Ok(ev) = rx_a.try_recv() {
+            if let TransferEvent::ChatItemReceived(item) = ev {
+                first_session_ids.insert(item.msg_id);
+            }
+        }
+        assert_eq!(first_session_ids.len(), 20);
+
+        // Pump Peer B so all 20 messages enter Peer B's seen_messages and history.
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let mut ctx_b = TransferCtx {
+                local_peer_id: 2,
+                local_uuid: uuid_b,
+                local_nickname: "Bravo",
+                socket: &sock_b,
+                cipher: &cipher,
+                room_prefix: prefix,
+                control_seq: &mut seq_b,
+                seal_buf: &mut seal_b,
+                evt_tx: &tx_b,
+            };
+            pump_socket_with_uuids(&mut mgr_b, &nicks, &peer_uuids, &ba_list, &mut ctx_b).await;
+        }
+        let mut b_before = 0usize;
+        while let Ok(ev) = rx_b.try_recv() {
+            if matches!(ev, TransferEvent::ChatItemReceived(_)) {
+                b_before += 1;
+            }
+        }
+        assert_eq!(b_before, 20);
+
+        // Alpha restarts, reloads disk history, and rejoins under the EXACT SAME peer_id = 1.
+        drop(mgr_a);
+        let mut mgr_a_rejoined = SwarmChatManager::new();
+        mgr_a_rejoined.set_room_persistence(invite.room_id, tmp_root.clone());
+        let (tx_a2, mut rx_a2) = mpsc::channel(128);
+        mgr_a_rejoined.load_room_from_disk(uuid_a, &tx_a2).await;
+        while rx_a2.try_recv().is_ok() {}
+
+        {
+            let mut ctx_a2 = TransferCtx {
+                local_peer_id: 1,
+                local_uuid: uuid_a,
+                local_nickname: "Alpha",
+                socket: &sock_a,
+                cipher: &cipher,
+                room_prefix: prefix,
+                control_seq: &mut seq_a,
+                seal_buf: &mut seal_a,
+                evt_tx: &tx_a2,
+            };
+            mgr_a_rejoined
+                .send_chat_text("First try after rejoin!".to_string(), &ab_list, &mut ctx_a2)
+                .await;
+        }
+
+        // Must appear immediately in Alpha's local events with a non-colliding msg_id.
+        let local_item = match rx_a2.try_recv().expect("Alpha must emit new chat item") {
+            TransferEvent::ChatItemReceived(item) => item,
+            other => panic!("unexpected event: {other:?}"),
+        };
+        assert!(
+            !first_session_ids.contains(&local_item.msg_id),
+            "Rejoined session must never collide with previous msg_ids"
+        );
+        assert!(matches!(
+            local_item.content,
+            ChatContentUi::Text(ref t) if t == "First try after rejoin!"
+        ));
+
+        // Bravo must receive the very first message immediately without dropping it as duplicate.
+        let mut b_received_new = false;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let mut ctx_b = TransferCtx {
+                local_peer_id: 2,
+                local_uuid: uuid_b,
+                local_nickname: "Bravo",
+                socket: &sock_b,
+                cipher: &cipher,
+                room_prefix: prefix,
+                control_seq: &mut seq_b,
+                seal_buf: &mut seal_b,
+                evt_tx: &tx_b,
+            };
+            pump_socket_with_uuids(&mut mgr_b, &nicks, &peer_uuids, &ba_list, &mut ctx_b).await;
+            while let Ok(ev) = rx_b.try_recv() {
+                if let TransferEvent::ChatItemReceived(item) = ev {
+                    if matches!(item.content, ChatContentUi::Text(ref t) if t == "First try after rejoin!")
+                    {
+                        b_received_new = true;
+                    }
+                }
+            }
+            if b_received_new {
+                break;
+            }
+        }
+        assert!(
+            b_received_new,
+            "Bravo must accept Alpha's first message after same-peer-id rejoin"
+        );
+
+        // Charlie joins later and syncs history automatically via tick_10ms without manual HistorySyncReq.
+        let sock_c = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr_c = sock_c.local_addr().unwrap();
+        let mut mgr_c = SwarmChatManager::new();
+        let (tx_c, mut rx_c) = mpsc::channel(128);
+        let mut seq_c = 1u64;
+        let mut seal_c = Vec::with_capacity(MAX_UDP_PAYLOAD);
+
+        let ca_list = vec![(1, PeerEndpoint::Direct(addr_a))];
+        let ac_list = vec![(3, PeerEndpoint::Direct(addr_c))];
+        let mut ca_map = HashMap::new();
+        ca_map.insert(1, PeerEndpoint::Direct(addr_a));
+        let mut ac_map = HashMap::new();
+        ac_map.insert(3, PeerEndpoint::Direct(addr_c));
+
+        let mut c_received_new = false;
+        let mut c_count = 0usize;
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            {
+                let mut ctx_c = TransferCtx {
+                    local_peer_id: 3,
+                    local_uuid: uuid_c,
+                    local_nickname: "Charlie",
+                    socket: &sock_c,
+                    cipher: &cipher,
+                    room_prefix: prefix,
+                    control_seq: &mut seq_c,
+                    seal_buf: &mut seal_c,
+                    evt_tx: &tx_c,
+                };
+                pump_socket_with_uuids(&mut mgr_c, &nicks, &peer_uuids, &ca_list, &mut ctx_c).await;
+                mgr_c
+                    .tick_10ms(&ca_map, &peer_uuids, &[uuid_a], &mut ctx_c)
+                    .await;
+            }
+            {
+                let mut ctx_a2 = TransferCtx {
+                    local_peer_id: 1,
+                    local_uuid: uuid_a,
+                    local_nickname: "Alpha",
+                    socket: &sock_a,
+                    cipher: &cipher,
+                    room_prefix: prefix,
+                    control_seq: &mut seq_a,
+                    seal_buf: &mut seal_a,
+                    evt_tx: &tx_a2,
+                };
+                pump_socket_with_uuids(
+                    &mut mgr_a_rejoined,
+                    &nicks,
+                    &peer_uuids,
+                    &ac_list,
+                    &mut ctx_a2,
+                )
+                .await;
+                mgr_a_rejoined
+                    .tick_10ms(&ac_map, &peer_uuids, &[uuid_c], &mut ctx_a2)
+                    .await;
+            }
+            while let Ok(ev) = rx_c.try_recv() {
+                if let TransferEvent::ChatItemReceived(item) = ev {
+                    c_count += 1;
+                    if matches!(item.content, ChatContentUi::Text(ref t) if t == "First try after rejoin!")
+                    {
+                        c_received_new = true;
+                    }
+                }
+            }
+            if c_received_new && c_count == 21 {
+                break;
+            }
+        }
+        assert!(
+            c_received_new && c_count == 21,
+            "Late joiner Charlie must receive all 21 messages including the post-rejoin one, got {c_count}"
+        );
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[tokio::test]
+    async fn test_relay_history_sync_skips_blob_offers_and_delivers_text() {
+        let invite = InviteLink::generate();
+        let cipher = RoomCipher::from_secret(&invite.secret);
+        let prefix = invite.room_prefix();
+        let uuid_a: ClientUuid = [0x1A; 16];
+        let uuid_b: ClientUuid = [0x2B; 16];
+
+        let sock_a = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock_rv = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr_rv = sock_rv.local_addr().unwrap();
+
+        let mut mgr_a = SwarmChatManager::new();
+        let (tx_a, _rx_a) = mpsc::channel(32);
+        let mut seq_a = 1u64;
+        let mut seal_a = Vec::with_capacity(MAX_UDP_PAYLOAD);
+
+        {
+            let mut ctx_a = TransferCtx {
+                local_peer_id: 1,
+                local_uuid: uuid_a,
+                local_nickname: "Alpha",
+                socket: &sock_a,
+                cipher: &cipher,
+                room_prefix: prefix,
+                control_seq: &mut seq_a,
+                seal_buf: &mut seal_a,
+                evt_tx: &tx_a,
+            };
+            mgr_a
+                .send_inline_image("pic.png".to_string(), vec![1u8; 64], &[], &mut ctx_a)
+                .await;
+            mgr_a
+                .send_chat_text("Text over relay".to_string(), &[], &mut ctx_a)
+                .await;
+
+            let relay_ep = PeerEndpoint::Relay {
+                server: addr_rv,
+                room_id: invite.room_id,
+                peer_id: 2,
+            };
+            mgr_a
+                .handle_payload(
+                    2,
+                    uuid_b,
+                    "Bravo",
+                    relay_ep,
+                    P2pPayload::HistorySyncReq,
+                    &[(2, relay_ep)],
+                    &mut ctx_a,
+                )
+                .await;
+        }
+
+        assert_eq!(
+            mgr_a.pending_reliable.len(),
+            1,
+            "Relay history sync must queue only ChatText and skip un-relayable BlobOffer"
+        );
+        assert!(matches!(
+            mgr_a.pending_reliable[0].payload,
+            P2pPayload::ChatText { ref text, .. } if text == "Text over relay"
+        ));
     }
 }

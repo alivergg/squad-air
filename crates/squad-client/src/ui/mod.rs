@@ -834,9 +834,6 @@ impl SquadApp {
                             invite_uri,
                             is_lan_locked,
                         } => {
-                            if self.screen != Screen::Room {
-                                self.prepare_for_room_entry();
-                            }
                             self.local_peer_id = local_peer_id;
                             self.active_invite_uri = invite_uri.clone();
                             self.save_channel_name_input = self
@@ -2442,6 +2439,7 @@ impl SquadApp {
                 }
                 match parse_short_code_input(&self.short_code_input, &self.i18n) {
                     Ok(code) => {
+                        self.prepare_for_room_entry();
                         self.short_code_joining = true;
                         self.status_banner = None;
                         let _ = self.mesh_tx.try_send(MeshCommand::JoinByShortCode {
@@ -2507,6 +2505,14 @@ impl SquadApp {
                         ));
                         return Task::none();
                     }
+                    self.chat_messages.clear();
+                    self.chat_text_editors.clear();
+                    self.focused_chat_editor = None;
+                    self.image_handles.clear();
+                    self.inline_image_bytes.clear();
+                    self.copy_flash.clear_room_flashes();
+                    self.lightbox_blob_id = None;
+                    self.chat_input.clear();
                     self.lan_join_in_progress = true;
                     self.lan_join_password_error = None;
                     let _ = self.mesh_tx.try_send(MeshCommand::JoinLockedLanRoom {

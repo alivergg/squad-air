@@ -1010,22 +1010,20 @@ pub fn spawn_mesh_worker(
                         }
                         MeshCommand::SendChatText { text } => {
                             if let Some(sess) = session.as_mut() {
-                                if sess.local_peer_id != 0 {
-                                    let peers = connected_peer_list(sess);
-                                    let mut ctx = TransferCtx {
-                                        local_peer_id: sess.local_peer_id,
-                                        local_uuid: sess.local_uuid,
-                                        local_nickname: &sess.nickname,
-                                        socket: &socket,
-                                        cipher: &sess.cipher,
-                                        room_prefix: sess.room_prefix,
-                                        control_seq: &mut sess.control_seq,
-                                        seal_buf: &mut seal_buf,
-                                        evt_tx: &tr_tx,
-                                    };
-                                    sess.transfer.send_chat_text(text, &peers, &mut ctx).await;
-                                    forward_transfer_events(&mut tr_rx, &evt_tx).await;
-                                }
+                                let peers = connected_peer_list(sess);
+                                let mut ctx = TransferCtx {
+                                    local_peer_id: sess.local_peer_id,
+                                    local_uuid: sess.local_uuid,
+                                    local_nickname: &sess.nickname,
+                                    socket: &socket,
+                                    cipher: &sess.cipher,
+                                    room_prefix: sess.room_prefix,
+                                    control_seq: &mut sess.control_seq,
+                                    seal_buf: &mut seal_buf,
+                                    evt_tx: &tr_tx,
+                                };
+                                sess.transfer.send_chat_text(text, &peers, &mut ctx).await;
+                                forward_transfer_events(&mut tr_rx, &evt_tx).await;
                             }
                         }
                         MeshCommand::SendInlineImage { filename, bytes } => {
@@ -2691,6 +2689,7 @@ pub fn spawn_mesh_worker(
                                     peer.reported_direct_peers.clear();
                                     peer.reachability_updated_at = None;
                                     peer.punch_started_at = now;
+                                    peer.has_announced_once = false;
                                     went_stale.push(pid);
                                     continue;
                                 }
@@ -2711,6 +2710,7 @@ pub fn spawn_mesh_worker(
                             PeerConnStatus::Relayed => {
                                 if now.duration_since(peer.last_rx) > RELAY_STALE_TIMEOUT {
                                     peer.status = PeerConnStatus::NatFailed;
+                                    peer.has_announced_once = false;
                                     went_stale.push(pid);
                                     continue;
                                 }
@@ -3011,7 +3011,24 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
 
                 if let Some(existing) = sess.peers.get_mut(&rec.peer_id) {
                     if existing.record.client_uuid == rec.client_uuid {
+                        let old_public_addr = existing.record.public_addr;
+                        let addr_changed = old_public_addr != rec.public_addr;
                         existing.record = rec;
+                        if addr_changed {
+                            existing.replay_control.reset();
+                            existing.replay_voice.reset();
+                            existing.replay_dtx.reset();
+                            existing.replay_stream_audio.reset();
+                            existing.replay_video.reset();
+                            existing.has_announced_once = false;
+                            if existing.active_addr == Some(old_public_addr) {
+                                existing.status = PeerConnStatus::Punching;
+                                existing.active_addr = None;
+                                existing.mesh_relay_peer = None;
+                                existing.punch_started_at = now;
+                            }
+                            sess.transfer.remove_peer(existing.record.peer_id);
+                        }
                         continue;
                     }
                 }
@@ -3025,6 +3042,8 @@ async fn handle_signaling_rx(datagram: &[u8], sess: &mut ActiveSession, io: &mut
                 if let Some(old_id) = existing_old_id {
                     if let Some(mut moved) = sess.peers.remove(&old_id) {
                         moved.record = rec.clone();
+                        moved.has_announced_once = false;
+                        sess.transfer.remove_peer(old_id);
                         if sess.stream_subscribers.remove(&old_id) {
                             sess.stream_subscribers.insert(rec.peer_id);
                         }
@@ -3475,6 +3494,7 @@ async fn handle_p2p_rx(
             sess.transfer
                 .send_history_sync_req(endpoint, &mut ctx)
                 .await;
+            sess.transfer.schedule_history_sync(header.sender_peer_id);
             if let Some(cfg) = sess.local_stream_config.clone() {
                 send_stream_announce_to_endpoint(
                     socket,
